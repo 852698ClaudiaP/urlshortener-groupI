@@ -54,6 +54,9 @@ dependencies {
     testImplementation(libs.testcontainers.junit.jupiter)
     testImplementation(libs.testcontainers.postgresql)
     testImplementation(libs.jmolecules.archunit)
+
+    implementation("net.javacrumbs.shedlock:shedlock-spring:7.12.0")
+    implementation("net.javacrumbs.shedlock:shedlock-provider-jdbc-template:7.12.0")
 }
 
 tasks.withType<Test> {
