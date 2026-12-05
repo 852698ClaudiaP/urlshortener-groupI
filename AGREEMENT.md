@@ -17,7 +17,7 @@ Each row below is a **grown** feature: a card copied from the Feature Catalogue,
 | --- | --- | --- | --- |
 | [docs/features/0004-CSV-upload.md](docs/features/0004-CSV-upload.md) | links | 21 | Y |
 | [docs/features/0005-google-safe-browsing.](docs/features/0005-google-safe-browsing.md) | links | 8 | N |
-| [docs/features/0006-URL-expiration.md](docs/features/0006-URL-expiration.md) | links | 13 | N |
+| [docs/features/0006-URL-expiration.md](docs/features/0006-URL-expiration.md) | links | 13 | Y |
 | [docs/features/0007-Live-Click-Stream-(SSE-WebSocket).md](docs/features/0007-Live-Click-Stream-(SSE-WebSocket).md) | new streaming + ADR | 21 | Y |
 | [docs/features/0008-URL-Analytics.md](docs/features/0008-URL-Analytics.md) | analytics | 13 | Y |
 | [docs/features/0009-URL-Accessibility-Validation.md](docs/features/0009-URL-Accessibility-Validation.md) | links | 8 | N |

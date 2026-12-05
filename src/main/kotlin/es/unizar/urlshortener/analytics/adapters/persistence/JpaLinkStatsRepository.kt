@@ -4,8 +4,16 @@ import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
+import java.time.Instant
 
 interface JpaLinkStatsRepository : JpaRepository<LinkStatsEntity, String> {
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update LinkStatsEntity s set s.expiresAt = :expiresAt where s.hash = :hash")
+    fun markExpired(
+        @Param("hash") hash: String,
+        @Param("expiresAt") expiresAt: Instant,
+    ): Int
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
         """

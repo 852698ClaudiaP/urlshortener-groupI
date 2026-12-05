@@ -8,10 +8,12 @@ import org.springframework.http.ResponseEntity.ok
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RestController
+import java.time.Instant
 
 data class LinkStatsResponse(
     val hash: String,
     val totalClicks: Long,
+    val expiresAt: Instant?,
 )
 
 @RestController
@@ -27,4 +29,4 @@ class AnalyticsController(
     }
 }
 
-private fun LinkStats.toResponse() = LinkStatsResponse(hash = hash, totalClicks = totalClicks)
+private fun LinkStats.toResponse() = LinkStatsResponse(hash = hash, totalClicks = totalClicks, expiresAt = expiresAt)
