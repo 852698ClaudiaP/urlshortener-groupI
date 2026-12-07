@@ -1,6 +1,7 @@
 package es.unizar.urlshortener.analytics.application
 
 import es.unizar.urlshortener.clicks.ClickLoggedEvent
+import es.unizar.urlshortener.links.LinkVisitedAnalyticsEvent
 import es.unizar.urlshortener.links.ShortUrlCreatedEvent
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Service
@@ -28,11 +29,28 @@ class LinkStatsService(
     }
 
     @Transactional
-    override fun pruneOlderThan(retention: Duration): Int =
-        store.deleteProcessedClicksBefore(Instant.now().minus(retention)).also { removed ->
-            log.info { "pruned $removed processed click ids older than $retention" }
-        }
+    override fun onVisited(event: LinkVisitedAnalyticsEvent) {
+        store.recordVisit(
+            hash = event.hash,
+            visitorToken = event.visitorToken,
+            occurredAt = event.occurredAt,
+            eventId = event.eventId,
+        )
+    }
+
+    @Transactional
+    override fun pruneOlderThan(retention: Duration): Int {
+        val cutoff = Instant.now().minus(retention)
+        val removedProcessed = store.deleteProcessedClicksBefore(cutoff)
+        val removedWindow = store.deleteRecentClicksBefore(cutoff)
+        log.info { "pruned $removedProcessed processed click ids and $removedWindow window rows older than $retention" }
+        return removedProcessed + removedWindow
+    }
 
     @Transactional(readOnly = true)
-    override fun findByHash(hash: String): LinkStats? = store.findByHash(hash)
+    override fun findByHash(hash: String): LinkStats? = store.findByHash(hash, RECENT_WINDOW)
+
+    companion object {
+        val RECENT_WINDOW: Duration = Duration.ofMinutes(1)
+    }
 }

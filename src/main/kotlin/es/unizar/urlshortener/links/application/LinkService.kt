@@ -1,6 +1,7 @@
 package es.unizar.urlshortener.links.application
 
 import es.unizar.urlshortener.clicks.ClickLoggedEvent
+import es.unizar.urlshortener.links.LinkVisitedAnalyticsEvent
 import es.unizar.urlshortener.links.ShortUrlCreatedEvent
 import es.unizar.urlshortener.links.domain.ShortUrl
 import org.springframework.context.ApplicationEventPublisher
@@ -30,12 +31,23 @@ class LinkService(
     }
 
     @Transactional
-    override fun redirect(hash: String): Redirection {
+    override fun redirect(
+        hash: String,
+        visitorToken: String,
+    ): Redirection {
         val shortUrl = store.findByHash(hash).orElseThrow { LinkNotFoundException(hash) }
-        if (shortUrl.expiresAt != null && !shortUrl.expiresAt.isAfter(Instant.now())) {
+        val now = Instant.now()
+        if (shortUrl.expiresAt != null && !shortUrl.expiresAt.isAfter(now)) {
             throw ShortUrlExpiredException(hash)
         }
-        events.publishEvent(ClickLoggedEvent(hash = hash, occurredAt = Instant.now()))
+        events.publishEvent(ClickLoggedEvent(hash = hash, occurredAt = now))
+        events.publishEvent(
+            LinkVisitedAnalyticsEvent(
+                hash = hash,
+                visitorToken = visitorToken,
+                occurredAt = now,
+            ),
+        )
         return Redirection(target = shortUrl.target)
     }
 }
