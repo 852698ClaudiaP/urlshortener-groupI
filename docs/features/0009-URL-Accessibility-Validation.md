@@ -36,22 +36,23 @@ ProblemDetail; Bean Validation @URL; circuit breaker [13] for Level 2+.
 
 ### Scale evidence
 
-- **Bounded latency:** Connect timeout of 2000 ms and request timeout of 3000 ms prevent remote servers from hanging application threads.                                             
-- **Minimal resource overhead:** Lightweight `HEAD` requests avoid downloading response bodies (`HttpResponse.BodyHandlers.discarding()`).                                           
-- **Resilient fallback:** Automatic fallback to `GET` on HTTP 405/501/403.                   
-- **Test domain isolation:** RFC 2606 reserved domains (`example.com`, `localhost`) are fast-tracked without network calls to protect test and benchmark stability. 
+- **Delivered level: 1 (synchronous).** The probe runs inline in `POST /api/link`. Bounded timeouts protect worker threads, but there is no asynchronous or parallel execution, so Level 2 is **not** claimed.
+- **Bounded latency:** Connect timeout of 2000 ms and request timeout of 3000 ms prevent remote servers from hanging application threads.
+- **Minimal resource overhead:** Lightweight `HEAD` requests avoid downloading response bodies (`HttpResponse.BodyHandlers.discarding()`).
+- **Resilient fallback:** Automatic fallback to `GET` on HTTP 405/501/403.
+- **Test isolation without weakening production:** The trusted-host allowlist lives only in the test profile (`application-test.yaml`); production validates every host (`UrlAccessibilityValidationTests`).
 
 ### Qualities
 
-Fill **Assessed** with the grade you claim; **How to test** must falsify that number if it failed.
+Assessed against the **delivered** level: ExpectedLevel 2 (weight 8), ImplementedLevel 1 (synchronous).
 
 | Quality | Assessed | How to test |
 | --- | --- | --- |
-| **Correctness** | 5 | Acceptance tests for this feature |
-| **Scalability** | 3.5 | Scale evidence above. Not `ModularityTests`. |
-| **Engineering** | 1.5 | Hard gates: AI disclosure + `./gradlew check`. Then ADR + `ModularityTests`: both → **1.5**, one → **0.75**. |
+| **Correctness** | 5 | `UrlAccessibilityValidationTests` covers AC1–AC5 (2xx/3xx, 4xx/5xx, timeouts, HEAD→GET, syntax) and runs in `./gradlew check`. |
+| **Scalability** | 0 | Expected Level 2, delivered Level 1: `(1−1)/(2−1)×3.5 = 0`. The probe is synchronous; there is no `@Async`/coroutine evidence to claim otherwise. |
+| **Engineering** | 1.5 | AI disclosure below + `./gradlew check` green + [ADR 0006](../adr/0006-url-accessibility-validation.md) + `ModularityTests` green. |
 
-**Indicative total:** _ / 10
+**Indicative total:** 6.5 / 10
 
 ### AI disclosure
 

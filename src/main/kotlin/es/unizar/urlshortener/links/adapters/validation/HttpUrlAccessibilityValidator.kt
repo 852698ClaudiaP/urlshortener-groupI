@@ -3,6 +3,7 @@ package es.unizar.urlshortener.links.adapters.validation
 import es.unizar.urlshortener.links.application.InvalidUrlException
 import es.unizar.urlshortener.links.application.UrlNotReachableException
 import es.unizar.urlshortener.links.application.UrlValidator
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Component
 import java.io.IOException
 import java.net.URI
@@ -22,13 +23,25 @@ class HttpUrlAccessibilityValidator(
             .connectTimeout(CONNECT_TIMEOUT)
             .followRedirects(HttpClient.Redirect.NORMAL)
             .build(),
+    @Value("\${urlshortener.links.validation.trusted-hosts:}") trustedHostsConfig: String = "",
 ) : UrlValidator {
     private val syntaxValidator = ApacheUrlValidator(arrayOf("http", "https"))
+
+    /**
+     * Hosts skipped by the reachability probe. Empty in production: every host is validated.
+     * Tests opt in through `urlshortener.links.validation.trusted-hosts` (application-test.yaml).
+     */
+    private val trustedHosts: Set<String> =
+        trustedHostsConfig
+            .split(",")
+            .map { it.trim().lowercase() }
+            .filter { it.isNotEmpty() }
+            .toSet()
 
     override fun validate(url: String) {
         val uri = parseValidUri(url) ?: throw InvalidUrlException(url)
         val host = uri.host.lowercase()
-        if (isReservedTestHost(host)) {
+        if (isTrustedHost(host)) {
             return
         }
         checkReachability(uri, url)
@@ -97,15 +110,7 @@ class HttpUrlAccessibilityValidator(
 
     private fun shouldFallbackToGet(statusCode: Int): Boolean = statusCode == 405 || statusCode == 501 || statusCode == 403
 
-    private fun isReservedTestHost(host: String): Boolean =
-        host == "example.com" ||
-            host.endsWith(".example.com") ||
-            host == "example.org" ||
-            host.endsWith(".example.org") ||
-            host == "example.net" ||
-            host.endsWith(".example.net") ||
-            host == "localhost" ||
-            host == "127.0.0.1"
+    private fun isTrustedHost(host: String): Boolean = trustedHosts.any { host == it || host.endsWith(".$it") }
 
     private data class ProbeResult(
         val isSuccess: Boolean,
