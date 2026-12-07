@@ -1,0 +1,6 @@
+urlshortener:
+  links:
+    validation:
+      # Test-only allowlist: keeps the suite offline. Production leaves this empty
+      # and validates every host (see HttpUrlAccessibilityValidator).
+      trusted-hosts: example.com,example.org,example.net,localhost,127.0.0.1
