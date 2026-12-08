@@ -33,6 +33,7 @@ dependencies {
     implementation(platform(libs.jmolecules.bom))
 
     implementation(libs.spring.boot.starter.webmvc)
+    implementation("org.springframework.boot:spring-boot-starter-cache")
     implementation(libs.spring.boot.starter.data.jpa)
     implementation(libs.spring.boot.starter.jdbc)
     implementation(libs.spring.boot.starter.actuator)

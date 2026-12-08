@@ -25,6 +25,11 @@ interface UrlValidator {
 }
 
 @SecondaryPort
+fun interface SafeBrowsingUrlChecker {
+    fun check(url: String)
+}
+
+@SecondaryPort
 fun interface ShortCodeSource {
     fun next(): String
 }
@@ -55,6 +60,10 @@ class LinkNotFoundException(
 class ShortUrlExpiredException(
     hash: String,
 ) : RuntimeException("[$hash] is expired")
+
+class UnsafeUrlException(
+    val url: String,
+) : RuntimeException("[$url] is not safe")
 
 @PrimaryPort
 fun interface CreateShortUrl {
