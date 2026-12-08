@@ -5,6 +5,7 @@ import es.unizar.urlshortener.links.application.InvalidUrlException
 import es.unizar.urlshortener.links.application.LinkNotFoundException
 import es.unizar.urlshortener.links.application.RedirectShortUrl
 import es.unizar.urlshortener.links.application.ShortUrlExpiredException
+import es.unizar.urlshortener.links.application.UnsafeUrlException
 import es.unizar.urlshortener.links.application.UrlNotReachableException
 import org.springframework.format.annotation.DateTimeFormat
 import org.springframework.http.HttpHeaders
@@ -94,5 +95,12 @@ class LinkController(
         ProblemDetail.forStatusAndDetail(HttpStatus.GONE, ex.message ?: "url expired").apply {
             title = "URL Expired"
             type = URI.create("https://httpstatuses.com/410")
+        }
+
+    @ExceptionHandler(UnsafeUrlException::class)
+    fun urlUnsafe(ex: UnsafeUrlException): ProblemDetail =
+        ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.message ?: "url unsafe").apply {
+            title = "URL Unsafe"
+            type = URI.create("https://httpstatuses.com/400")
         }
 }

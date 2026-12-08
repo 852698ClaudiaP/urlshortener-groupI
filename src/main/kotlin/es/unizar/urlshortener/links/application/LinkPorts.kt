@@ -11,6 +11,10 @@ interface ShortUrlStore {
     fun insert(shortUrl: ShortUrl): ShortUrl
 
     fun findByHash(hash: String): Optional<ShortUrl>
+
+    fun findExpiredBefore(cutoff: Instant): List<ShortUrl>
+
+    fun deleteByHash(hash: String): Unit
 }
 
 @SecondaryPort
@@ -18,6 +22,11 @@ interface UrlValidator {
     fun validate(url: String)
 
     fun isValid(url: String): Boolean = runCatching { validate(url) }.isSuccess
+}
+
+@SecondaryPort
+fun interface SafeBrowsingUrlChecker {
+    fun check(url: String)
 }
 
 @SecondaryPort
@@ -52,6 +61,10 @@ class ShortUrlExpiredException(
     hash: String,
 ) : RuntimeException("[$hash] is expired")
 
+class UnsafeUrlException(
+    val url: String,
+) : RuntimeException("[$url] is not safe")
+
 @PrimaryPort
 fun interface CreateShortUrl {
     fun create(
@@ -65,4 +78,9 @@ fun interface CreateShortUrl {
 @PrimaryPort
 fun interface RedirectShortUrl {
     fun redirect(hash: String): Redirection
+}
+
+@PrimaryPort
+fun interface DeleteExpiredShortUrls {
+    fun delete(cutoff: Instant)
 }

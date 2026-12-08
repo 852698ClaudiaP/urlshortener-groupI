@@ -12,6 +12,7 @@ import java.time.Instant
 class LinkService(
     private val store: ShortUrlStore,
     private val validator: UrlValidator,
+    private val safeBrowsingChecker: SafeBrowsingUrlChecker,
     private val codes: ShortCodeSource,
     private val events: ApplicationEventPublisher,
 ) : CreateShortUrl,
@@ -24,6 +25,7 @@ class LinkService(
         val trimmed = url.trim()
         require(trimmed.isNotEmpty()) { "url must not be blank" }
         validator.validate(trimmed)
+        safeBrowsingChecker.check(trimmed)
         val stored = store.insert(ShortUrl(hash = codes.next(), target = trimmed, expiresAt = expiresAt))
         events.publishEvent(ShortUrlCreatedEvent(hash = stored.hash, target = stored.target))
         return CreatedShortUrl(hash = stored.hash, target = stored.target)

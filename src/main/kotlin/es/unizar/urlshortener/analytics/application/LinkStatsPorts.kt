@@ -2,6 +2,7 @@ package es.unizar.urlshortener.analytics.application
 
 import es.unizar.urlshortener.clicks.ClickLoggedEvent
 import es.unizar.urlshortener.links.ShortUrlCreatedEvent
+import es.unizar.urlshortener.links.ShortUrlExpiredEvent
 import org.jmolecules.architecture.hexagonal.PrimaryPort
 import org.jmolecules.architecture.hexagonal.SecondaryPort
 import java.time.Duration
@@ -12,6 +13,7 @@ import java.util.UUID
 data class LinkStats(
     val hash: String,
     val totalClicks: Long,
+    val expiresAt: Instant? = null,
 )
 
 @SecondaryPort
@@ -19,6 +21,11 @@ interface LinkStatsStore {
     fun findByHash(hash: String): LinkStats?
 
     fun insertIfAbsent(hash: String)
+
+    fun markExpired(
+        hash: String,
+        expiresAt: Instant,
+    )
 
     fun incrementClicks(
         hash: String,
@@ -33,6 +40,8 @@ interface UpdateLinkStats {
     fun onCreated(event: ShortUrlCreatedEvent)
 
     fun onClick(event: ClickLoggedEvent)
+
+    fun onExpired(event: ShortUrlExpiredEvent)
 }
 
 @PrimaryPort

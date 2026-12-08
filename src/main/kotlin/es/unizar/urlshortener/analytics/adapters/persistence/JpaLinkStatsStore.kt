@@ -17,6 +17,13 @@ class JpaLinkStatsStore(
         repository.insertIfAbsent(hash)
     }
 
+    override fun markExpired(
+        hash: String,
+        expiresAt: Instant,
+    ) {
+        repository.markExpired(hash, expiresAt)
+    }
+
     override fun incrementClicks(
         hash: String,
         eventId: UUID,
