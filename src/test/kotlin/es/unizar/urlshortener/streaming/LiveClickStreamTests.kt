@@ -26,6 +26,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
+// Tests live click streaming in-process (without RabbitMQ).
 @SpringBootTest
 @AutoConfigureMockMvc
 class LiveClickStreamTests {
@@ -41,6 +42,7 @@ class LiveClickStreamTests {
     @Autowired
     lateinit var streamingController: StreamingController
 
+    // Checks that both SSE endpoints return text/event-stream, disable buffering, and run async.
     @Test
     fun `streaming endpoints return SSE content type, no-buffering headers, and start async`() {
         mockMvc
@@ -60,6 +62,7 @@ class LiveClickStreamTests {
             .andExpect(request().asyncStarted())
     }
 
+    // Creates a link, triggers a redirect, and checks both global and hash listeners receive it.
     @Test
     fun `redirect publishes LiveClickEvent end-to-end and delivers click to subscribers`() {
         val hash = createShortUrl("https://example.com/live-stream-e2e")
@@ -90,6 +93,7 @@ class LiveClickStreamTests {
         }
     }
 
+    // Checks that a hash-specific listener ignores clicks belonging to other links.
     @Test
     fun `hash-filtered subscriber only receives clicks for its own hash`() {
         val targetHash = "target-${UUID.randomUUID()}"
@@ -114,6 +118,7 @@ class LiveClickStreamTests {
         }
     }
 
+    // Checks that sending the same eventId twice only delivers the click once.
     @Test
     fun `duplicate eventId deliveries are deduplicated`() {
         val targetHash = "dedup-${UUID.randomUUID()}"
@@ -132,6 +137,7 @@ class LiveClickStreamTests {
         }
     }
 
+    // Checks that a broken listener does not block healthy ones, and closed listeners get nothing.
     @Test
     fun `failing subscriber does not block other subscribers and closed subscriber stops receiving`() {
         val targetHash = "isolation-${UUID.randomUUID()}"
@@ -152,6 +158,7 @@ class LiveClickStreamTests {
         assertEquals(1, received.size)
     }
 
+    // Checks that running the heartbeat task after an emitter closes does not throw errors.
     @Test
     fun `heartbeat cleans up already completed emitters safely`() {
         val emitter = streamingController.streamAllClicks()
@@ -160,6 +167,7 @@ class LiveClickStreamTests {
         streamingController.sendHeartbeats()
     }
 
+    // Helper: creates a short URL via POST /api/link and returns its hash.
     private fun createShortUrl(target: String): String {
         val create =
             mockMvc
@@ -172,6 +180,7 @@ class LiveClickStreamTests {
         return read(create.response.contentAsString, "$.hash")
     }
 
+    // Helper: builds a test click message with a fresh random eventId.
     private fun newMessage(hash: String) =
         LiveClickMessage(
             hash = hash,

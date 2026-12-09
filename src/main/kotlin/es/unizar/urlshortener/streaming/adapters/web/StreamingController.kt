@@ -17,24 +17,31 @@ import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 
+// Exposes Server-Sent Events (SSE) endpoints so clients can watch clicks in real time.
 @RestController
 @RequestMapping("/api/streaming")
 class StreamingController(
     private val registerListener: RegisterLiveClickListener,
+    // Name of this app replica (shown in events as "servedBy" / "replica").
     @Value("\${urlshortener.replica-id:local}")
     private val replicaId: String = "local",
+    // How long an idle SSE stream stays open before timing out (default 60 seconds).
     @Value("\${urlshortener.streaming.timeout-ms:60000}")
     private val timeoutMs: Long = DEFAULT_TIMEOUT_MS,
 ) {
     private val logger = LoggerFactory.getLogger(StreamingController::class.java)
+
+    // All SSE connections currently open on this app instance.
     private val activeConnections = CopyOnWriteArrayList<ActiveConnection>()
 
+    // Stream clicks for ALL short URLs.
     @GetMapping("/clicks", produces = [MediaType.TEXT_EVENT_STREAM_VALUE])
     fun streamAllClicks(response: HttpServletResponse? = null): SseEmitter {
         configureStreamingHeaders(response)
         return createEmitter(null)
     }
 
+    // Stream clicks only for one specific short URL hash.
     @GetMapping("/clicks/{hash}", produces = [MediaType.TEXT_EVENT_STREAM_VALUE])
     fun streamClicksForHash(
         @PathVariable hash: String,
@@ -44,6 +51,8 @@ class StreamingController(
         return createEmitter(hash)
     }
 
+    // Periodically sends a ": keepalive" SSE comment to every open client.
+    // Keeps connections alive through proxies and detects clients that already disconnected.
     @Scheduled(fixedDelayString = "\${urlshortener.streaming.heartbeat-ms:15000}")
     fun sendHeartbeats() {
         for (connection in activeConnections) {
@@ -59,11 +68,13 @@ class StreamingController(
         }
     }
 
+    // Tell browsers and Nginx not to cache or buffer the stream so events arrive immediately.
     private fun configureStreamingHeaders(response: HttpServletResponse?) {
         response?.setHeader(HttpHeaders.CACHE_CONTROL, "no-cache")
         response?.setHeader("X-Accel-Buffering", "no")
     }
 
+    // Opens a new SSE stream, subscribes to clicks, sets up cleanup, and sends a greeting.
     private fun createEmitter(hash: String?): SseEmitter {
         val emitter = SseEmitter(timeoutMs)
         lateinit var connection: ActiveConnection
@@ -78,6 +89,8 @@ class StreamingController(
         return emitter
     }
 
+    // Formats one click as an SSE "click" event and sends it to the client.
+    // Includes both sourceReplica (where the click happened) and servedBy (this replica).
     private fun deliverClick(
         connection: ActiveConnection,
         message: LiveClickMessage,
@@ -99,20 +112,24 @@ class StreamingController(
                     .data(payload),
             )
         } catch (ex: IOException) {
+            // Client closed the connection; clean up its subscription right away.
             logger.debug("SSE client disconnected: {}", ex.message)
             connection.close(completeEmitter = true)
         } catch (ex: IllegalStateException) {
+            // Emitter was already completed; clean up our tracking list.
             logger.debug("SSE emitter already closed: {}", ex.message)
             connection.close(completeEmitter = false)
         }
     }
 
+    // Clean up the subscription whenever the SSE stream finishes, times out, or errors out.
     private fun attachLifecycleHooks(connection: ActiveConnection) {
         connection.emitter.onCompletion { connection.close(completeEmitter = false) }
         connection.emitter.onTimeout { connection.close(completeEmitter = true) }
         connection.emitter.onError { connection.close(completeEmitter = false) }
     }
 
+    // Sends an immediate "connected" event so the client knows the stream is ready.
     private fun sendInitialEvent(
         connection: ActiveConnection,
         hash: String?,
@@ -136,6 +153,7 @@ class StreamingController(
         }
     }
 
+    // Tracks one open SSE client and makes sure cleanup runs at most once.
     private class ActiveConnection(
         val emitter: SseEmitter,
         private val registration: AutoCloseable,
@@ -144,6 +162,7 @@ class StreamingController(
         private val closed = AtomicBoolean(false)
 
         fun close(completeEmitter: Boolean) {
+            // Only the first call runs cleanup; later calls return immediately.
             if (!closed.compareAndSet(false, true)) return
             registry.remove(this)
             registration.close()

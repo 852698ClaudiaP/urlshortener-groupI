@@ -8,14 +8,16 @@ import org.springframework.modulith.events.ApplicationModuleListener
 import org.springframework.stereotype.Component
 
 /**
- * In-process fallback listener active when the external `broker` profile is disabled
- * (local development, unit/integration tests, and single-profile Compose runs).
+ * In-process listener used when the "broker" profile is OFF (local dev and default tests).
+ * It reads LiveClickEvent directly inside the same app instance instead of using RabbitMQ.
  */
 @Component
 @Profile("!broker")
 class LiveClickListener(
     private val broadcastLiveClick: BroadcastLiveClick,
 ) {
+    // Runs automatically after RecordClickService's transaction commits,
+    // then forwards the click to all connected SSE listeners in this app.
     @ApplicationModuleListener
     fun on(event: LiveClickEvent) {
         broadcastLiveClick.broadcast(

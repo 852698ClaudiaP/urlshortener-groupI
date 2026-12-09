@@ -12,9 +12,9 @@ import tools.jackson.core.JacksonException
 import tools.jackson.databind.ObjectMapper
 
 /**
- * Broker-backed primary event adapter active under the `broker` profile.
- * Consumes externalized [LiveClickEvent] JSON payloads from this replica's
- * fan-out queue and broadcasts them to locally connected SSE subscribers.
+ * RabbitMQ listener used when the "broker" profile is active.
+ * Reads click events from this replica's private queue and pushes them
+ * to SSE clients connected to this app instance.
  */
 @Component
 @Profile("broker")
@@ -24,8 +24,10 @@ class RabbitLiveClickListener(
 ) {
     private val logger = LoggerFactory.getLogger(RabbitLiveClickListener::class.java)
 
+    // Listens to the queue created in RabbitLiveClickConfiguration for this replica.
     @RabbitListener(queues = ["#{liveClickReplicaQueue.name}"])
     fun onMessage(message: Message) {
+        // Parse the JSON message into a LiveClickEvent; ignore bad JSON so the listener stays up.
         val event =
             try {
                 objectMapper.readValue(message.body, LiveClickEvent::class.java)
@@ -34,6 +36,7 @@ class RabbitLiveClickListener(
                 return
             }
 
+        // Send the click to matching SSE subscribers on this replica.
         broadcastLiveClick.broadcast(
             LiveClickMessage(
                 hash = event.hash,

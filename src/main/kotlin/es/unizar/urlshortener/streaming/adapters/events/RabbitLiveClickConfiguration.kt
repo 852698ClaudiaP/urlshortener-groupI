@@ -11,11 +11,9 @@ import org.springframework.context.annotation.Profile
 import java.util.UUID
 
 /**
- * Declares the Level-4 RabbitMQ fan-out topology for live click streaming.
- *
- * Each application replica binds its own exclusive auto-delete queue to the
- * durable `live-clicks` fanout exchange so clicks recorded on replica A are
- * pushed in real time to SSE clients connected to replica B.
+ * Sets up RabbitMQ for multi-replica live streaming (only active under the "broker" profile).
+ * Each app instance gets its own private queue bound to a shared fanout exchange,
+ * so clicks from any replica reach SSE clients on every replica.
  */
 @Configuration(proxyBeanMethods = false)
 @Profile("broker")
@@ -23,12 +21,15 @@ class RabbitLiveClickConfiguration(
     @Value("\${urlshortener.replica-id:local}")
     private val replicaId: String,
 ) {
+    // Fanout exchange copies every click message to every bound queue (all replicas).
     @Bean
     fun liveClicksExchange(): FanoutExchange = FanoutExchange(EXCHANGE_NAME, true, false)
 
+    // Private, temporary queue for this replica only (auto-deleted when the replica stops).
     @Bean
     fun liveClickReplicaQueue(): Queue = Queue("$EXCHANGE_NAME.$replicaId.${UUID.randomUUID()}", false, true, true)
 
+    // Connects this replica's queue to the shared fanout exchange.
     @Bean
     fun liveClickReplicaBinding(
         liveClickReplicaQueue: Queue,

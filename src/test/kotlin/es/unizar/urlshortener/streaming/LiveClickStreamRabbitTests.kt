@@ -34,11 +34,8 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Level-4 scale-evidence test running against a real RabbitMQ broker via Testcontainers.
- *
- * Verifies that a redirect on replica A externalizes [LiveClickEvent] through Spring Modulith's
- * transactional outbox onto the RabbitMQ fanout exchange and fans out to both replica A's
- * subscriber and an independent second replica queue.
+ * Integration tests using a real RabbitMQ container (skipped if Docker is unavailable).
+ * Runs this app as "replica-a" with the "broker" profile active to test cross-replica fan-out.
  */
 @Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest(properties = ["urlshortener.replica-id=replica-a"])
@@ -64,8 +61,11 @@ class LiveClickStreamRabbitTests {
     @Autowired
     lateinit var objectMapper: ObjectMapper
 
+    // Simulates a second replica ("replica-b") bound to the same exchange, triggers one click,
+    // and checks that both replica-a and replica-b receive the event from RabbitMQ.
     @Test
     fun `redirect fans out LiveClickEvent through RabbitMQ to multiple independent replicas`() {
+        // Create an extra queue to represent a second app replica listening to the same exchange.
         val replicaBQueue = Queue("live-clicks.replica-b.${UUID.randomUUID()}", false, false, true)
         amqpAdmin.declareQueue(replicaBQueue)
         amqpAdmin.declareBinding(BindingBuilder.bind(replicaBQueue).to(liveClicksExchange))
@@ -97,6 +97,7 @@ class LiveClickStreamRabbitTests {
         }
     }
 
+    // Sends broken JSON to the exchange and checks that real clicks still work afterward.
     @Test
     fun `malformed message on broker exchange is ignored without disrupting subsequent clicks`() {
         rabbitTemplate.send(RabbitLiveClickConfiguration.EXCHANGE_NAME, "", Message("not-valid-json".toByteArray()))
@@ -113,6 +114,7 @@ class LiveClickStreamRabbitTests {
         }
     }
 
+    // Helper: creates a short URL via POST /api/link and returns its hash.
     private fun createShortUrl(target: String): String {
         val result =
             mockMvc
@@ -125,6 +127,7 @@ class LiveClickStreamRabbitTests {
         return read(result.response.contentAsString, "$.hash")
     }
 
+    // Helper: polls the test queue for up to 10s until a LiveClickEvent for expectedHash arrives.
     private fun receiveMatchingEvent(
         queueName: String,
         expectedHash: String,

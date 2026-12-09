@@ -5,6 +5,8 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.context.annotation.Bean
 import org.testcontainers.rabbitmq.RabbitMQContainer
 
+// Starts a temporary RabbitMQ Docker container for integration tests
+// and automatically configures Spring Boot to connect to it.
 @TestConfiguration(proxyBeanMethods = false)
 class RabbitContainer {
     @Bean

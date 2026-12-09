@@ -19,15 +19,19 @@ spring:
         schema-initialization:
           enabled: true
       externalization:
+        # Off by default; turned on in the "broker" profile below to send events to RabbitMQ.
         enabled: false
   rabbitmq:
     listener:
       simple:
+        # Do not connect to RabbitMQ unless the "broker" profile is active.
         auto-startup: false
 
 urlshortener:
+  # Name of this app instance (e.g. app1, app2, or local).
   replica-id: ${REPLICA_ID:${HOSTNAME:local}}
   streaming:
+    # Close idle SSE connections after 60s; send keepalive comments every 15s.
     timeout-ms: 60000
     heartbeat-ms: 15000
   analytics:
@@ -37,6 +41,7 @@ urlshortener:
 management:
   health:
     rabbit:
+      # Hide RabbitMQ health check when running without a broker.
       enabled: false
   endpoint:
     health:
@@ -67,7 +72,7 @@ spring:
           time_zone: UTC
 
 ---
-# Externalize LiveClickEvent across replicas via RabbitMQ fanout exchange
+# Settings used only when the "broker" profile is active (Feature 0007 cross-replica streaming).
 # Activate: SPRING_PROFILES_ACTIVE=docker,broker docker compose --profile broker up --build
 spring:
   config:
@@ -76,6 +81,7 @@ spring:
   modulith:
     events:
       externalization:
+        # Turn on sending @Externalized events (LiveClickEvent) to RabbitMQ.
         enabled: true
   rabbitmq:
     host: ${RABBIT_HOST:rabbit}
@@ -84,10 +90,12 @@ spring:
     password: ${RABBIT_PASSWORD:guest}
     listener:
       simple:
+        # Start the @RabbitListener automatically to read clicks from this replica's queue.
         auto-startup: true
         missing-queues-fatal: false
 
 management:
   health:
     rabbit:
+      # Include RabbitMQ status in /actuator/health when the broker is used.
       enabled: true
