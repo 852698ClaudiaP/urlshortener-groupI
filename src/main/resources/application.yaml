@@ -18,13 +18,31 @@ spring:
       jdbc:
         schema-initialization:
           enabled: true
+      externalization:
+        # Off by default; turned on in the "broker" profile below to send events to RabbitMQ.
+        enabled: false
+  rabbitmq:
+    listener:
+      simple:
+        # Do not connect to RabbitMQ unless the "broker" profile is active.
+        auto-startup: false
 
 urlshortener:
+  # Name of this app instance (e.g. app1, app2, or local).
+  replica-id: ${REPLICA_ID:${HOSTNAME:local}}
+  streaming:
+    # Close idle SSE connections after 60s; send keepalive comments every 15s.
+    timeout-ms: 60000
+    heartbeat-ms: 15000
   analytics:
     processed-click-retention: 7d
     processed-click-prune-cron: "0 0 3 * * *"
 
 management:
+  health:
+    rabbit:
+      # Hide RabbitMQ health check when running without a broker.
+      enabled: false
   endpoint:
     health:
       probes:
@@ -54,17 +72,30 @@ spring:
           time_zone: UTC
 
 ---
-# Externalize events via broker stub
-# Activate: --spring.profiles.active=docker,broker
-# Requires: docker compose --profile broker up
+# Settings used only when the "broker" profile is active (Feature 0007 cross-replica streaming).
+# Activate: SPRING_PROFILES_ACTIVE=docker,broker docker compose --profile broker up --build
 spring:
   config:
     activate:
       on-profile: broker
-  # TODO: add spring-boot-starter-amqp and configure:
-  # rabbitmq:
-  #   host: rabbit
-  #   port: 5672
-  #   username: guest
-  #   password: guest
-  # See: https://docs.spring.io/spring-modulith/reference/events.html#externalization
+  modulith:
+    events:
+      externalization:
+        # Turn on sending @Externalized events (LiveClickEvent) to RabbitMQ.
+        enabled: true
+  rabbitmq:
+    host: ${RABBIT_HOST:rabbit}
+    port: ${RABBIT_PORT:5672}
+    username: ${RABBIT_USER:guest}
+    password: ${RABBIT_PASSWORD:guest}
+    listener:
+      simple:
+        # Start the @RabbitListener automatically to read clicks from this replica's queue.
+        auto-startup: true
+        missing-queues-fatal: false
+
+management:
+  health:
+    rabbit:
+      # Include RabbitMQ status in /actuator/health when the broker is used.
+      enabled: true

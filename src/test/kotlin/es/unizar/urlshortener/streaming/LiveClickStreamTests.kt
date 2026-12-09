@@ -1,9 +1,9 @@
 package es.unizar.urlshortener.streaming
 
-import es.unizar.urlshortener.clicks.LiveClickEvent
-import es.unizar.urlshortener.streaming.adapters.events.LiveClickListener
+import com.jayway.jsonpath.JsonPath.read
 import es.unizar.urlshortener.streaming.adapters.web.StreamingController
 import es.unizar.urlshortener.streaming.application.BroadcastLiveClick
+import es.unizar.urlshortener.streaming.application.LiveClickMessage
 import es.unizar.urlshortener.streaming.application.RegisterLiveClickListener
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -12,10 +12,13 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
+import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.request
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.util.UUID
@@ -23,6 +26,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
+// Tests live click streaming in-process (without RabbitMQ).
 @SpringBootTest
 @AutoConfigureMockMvc
 class LiveClickStreamTests {
@@ -36,17 +40,17 @@ class LiveClickStreamTests {
     lateinit var broadcastLiveClick: BroadcastLiveClick
 
     @Autowired
-    lateinit var liveClickListener: LiveClickListener
-
-    @Autowired
     lateinit var streamingController: StreamingController
 
+    // Checks that both SSE endpoints return text/event-stream, disable buffering, and run async.
     @Test
-    fun `streaming endpoint returns text event stream and async started`() {
+    fun `streaming endpoints return SSE content type, no-buffering headers, and start async`() {
         mockMvc
             .perform(get("/api/streaming/clicks"))
             .andExpect(status().isOk)
             .andExpect(content().contentType(MediaType.TEXT_EVENT_STREAM_VALUE))
+            .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-cache"))
+            .andExpect(header().string("X-Accel-Buffering", "no"))
             .andExpect(request().asyncStarted())
 
         val testHash = "hash-${UUID.randomUUID()}"
@@ -54,85 +58,133 @@ class LiveClickStreamTests {
             .perform(get("/api/streaming/clicks/$testHash"))
             .andExpect(status().isOk)
             .andExpect(content().contentType(MediaType.TEXT_EVENT_STREAM_VALUE))
+            .andExpect(header().string("X-Accel-Buffering", "no"))
             .andExpect(request().asyncStarted())
     }
 
+    // Creates a link, triggers a redirect, and checks both global and hash listeners receive it.
     @Test
-    fun `global subscriber receives live click event`() {
-        val testHash = "hash-${UUID.randomUUID()}"
-        val receivedClicks = CopyOnWriteArrayList<String>()
-        val latch = CountDownLatch(1)
+    fun `redirect publishes LiveClickEvent end-to-end and delivers click to subscribers`() {
+        val hash = createShortUrl("https://example.com/live-stream-e2e")
+        val received = CopyOnWriteArrayList<LiveClickMessage>()
+        val latch = CountDownLatch(2)
 
-        val registration =
-            registerListener.register(null) { hash, _ ->
-                if (hash == testHash) {
-                    receivedClicks.add(hash)
+        val globalSub =
+            registerListener.register(null) { msg ->
+                if (msg.hash == hash) {
+                    received.add(msg)
                     latch.countDown()
                 }
             }
+        val hashSub =
+            registerListener.register(hash) { msg ->
+                received.add(msg)
+                latch.countDown()
+            }
 
         try {
-            broadcastLiveClick.broadcast(testHash, System.currentTimeMillis())
-            assertTrue(latch.await(3, TimeUnit.SECONDS), "Subscriber did not receive broadcast within timeout")
-            assertEquals(listOf(testHash), receivedClicks)
+            mockMvc.perform(get("/$hash")).andExpect(status().isTemporaryRedirect)
+            assertTrue(latch.await(5, TimeUnit.SECONDS), "Subscribers did not receive end-to-end click event")
+            assertEquals(2, received.size)
+            assertTrue(received.all { it.hash == hash && it.eventId.isNotBlank() && it.sourceReplica.isNotBlank() })
         } finally {
-            registration.close()
+            globalSub.close()
+            hashSub.close()
         }
     }
 
+    // Checks that a hash-specific listener ignores clicks belonging to other links.
     @Test
-    fun `hash-filtered subscriber only receives its own hash clicks`() {
+    fun `hash-filtered subscriber only receives clicks for its own hash`() {
         val targetHash = "target-${UUID.randomUUID()}"
         val otherHash = "other-${UUID.randomUUID()}"
-        val receivedClicks = CopyOnWriteArrayList<String>()
+        val receivedHashes = CopyOnWriteArrayList<String>()
         val latch = CountDownLatch(1)
 
         val registration =
-            registerListener.register(targetHash) { hash, _ ->
-                receivedClicks.add(hash)
+            registerListener.register(targetHash) { msg ->
+                receivedHashes.add(msg.hash)
                 latch.countDown()
             }
 
         try {
-            broadcastLiveClick.broadcast(otherHash, System.currentTimeMillis())
-            broadcastLiveClick.broadcast(targetHash, System.currentTimeMillis())
+            broadcastLiveClick.broadcast(newMessage(otherHash))
+            broadcastLiveClick.broadcast(newMessage(targetHash))
 
             assertTrue(latch.await(3, TimeUnit.SECONDS), "Target subscriber did not receive its click")
-            assertEquals(listOf(targetHash), receivedClicks)
+            assertEquals(listOf(targetHash), receivedHashes)
         } finally {
             registration.close()
         }
     }
 
+    // Checks that sending the same eventId twice only delivers the click once.
     @Test
-    fun `live click listener handles domain event from clicks module`() {
-        val testHash = "listener-${UUID.randomUUID()}"
-        val receivedClicks = CopyOnWriteArrayList<String>()
-        val latch = CountDownLatch(1)
+    fun `duplicate eventId deliveries are deduplicated`() {
+        val targetHash = "dedup-${UUID.randomUUID()}"
+        val eventId = UUID.randomUUID().toString()
+        val received = CopyOnWriteArrayList<String>()
 
-        val registration =
-            registerListener.register(testHash) { hash, _ ->
-                receivedClicks.add(hash)
-                latch.countDown()
-            }
+        val registration = registerListener.register(targetHash) { msg -> received.add(msg.eventId) }
+        try {
+            val message = LiveClickMessage(hash = targetHash, timestamp = System.currentTimeMillis(), eventId = eventId)
+            broadcastLiveClick.broadcast(message)
+            broadcastLiveClick.broadcast(message)
+
+            assertEquals(listOf(eventId), received)
+        } finally {
+            registration.close()
+        }
+    }
+
+    // Checks that a broken listener does not block healthy ones, and closed listeners get nothing.
+    @Test
+    fun `failing subscriber does not block other subscribers and closed subscriber stops receiving`() {
+        val targetHash = "isolation-${UUID.randomUUID()}"
+        val received = CopyOnWriteArrayList<String>()
+
+        val failingSub = registerListener.register(targetHash) { error("simulated disconnected client") }
+        val healthySub = registerListener.register(targetHash) { msg -> received.add(msg.hash) }
 
         try {
-            val event = LiveClickEvent(hash = testHash)
-            liveClickListener.on(event)
-
-            assertTrue(latch.await(3, TimeUnit.SECONDS), "Listener did not trigger broadcast on domain event")
-            assertEquals(listOf(testHash), receivedClicks)
+            broadcastLiveClick.broadcast(newMessage(targetHash))
+            assertEquals(listOf(targetHash), received)
         } finally {
-            registration.close()
+            failingSub.close()
+            healthySub.close()
         }
+
+        broadcastLiveClick.broadcast(newMessage(targetHash))
+        assertEquals(1, received.size)
     }
 
+    // Checks that running the heartbeat task after an emitter closes does not throw errors.
     @Test
-    fun `controller createEmitter returns valid SseEmitter`() {
-        val emitterAll = streamingController.streamAllClicks()
-        assertNotNull(emitterAll)
-
-        val emitterHash = streamingController.streamClicksForHash("test-hash")
-        assertNotNull(emitterHash)
+    fun `heartbeat cleans up already completed emitters safely`() {
+        val emitter = streamingController.streamAllClicks()
+        assertNotNull(emitter)
+        emitter.complete()
+        streamingController.sendHeartbeats()
     }
+
+    // Helper: creates a short URL via POST /api/link and returns its hash.
+    private fun createShortUrl(target: String): String {
+        val create =
+            mockMvc
+                .perform(
+                    post("/api/link")
+                        .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                        .param("url", target),
+                ).andExpect(status().isCreated)
+                .andReturn()
+        return read(create.response.contentAsString, "$.hash")
+    }
+
+    // Helper: builds a test click message with a fresh random eventId.
+    private fun newMessage(hash: String) =
+        LiveClickMessage(
+            hash = hash,
+            timestamp = System.currentTimeMillis(),
+            eventId = UUID.randomUUID().toString(),
+        )
 }
