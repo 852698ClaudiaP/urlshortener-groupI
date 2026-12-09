@@ -15,6 +15,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
@@ -169,13 +170,18 @@ class LiveClickStreamTests {
 
     // Helper: creates a short URL via POST /api/link and returns its hash.
     private fun createShortUrl(target: String): String {
-        val create =
+        val asyncCreate =
             mockMvc
                 .perform(
                     post("/api/link")
                         .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                         .param("url", target),
-                ).andExpect(status().isCreated)
+                ).andExpect(request().asyncStarted())
+                .andReturn()
+        val create =
+            mockMvc
+                .perform(asyncDispatch(asyncCreate))
+                .andExpect(status().isCreated)
                 .andReturn()
         return read(create.response.contentAsString, "$.hash")
     }
