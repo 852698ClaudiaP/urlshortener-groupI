@@ -2,11 +2,15 @@ package es.unizar.urlshortener.streaming.application
 
 import org.jmolecules.architecture.hexagonal.PrimaryPort
 
+data class LiveClickMessage(
+    val hash: String,
+    val timestamp: Long,
+    val eventId: String,
+    val sourceReplica: String = "local",
+)
+
 fun interface ClickListener {
-    fun onClick(
-        hash: String,
-        timestamp: Long,
-    )
+    fun onClick(message: LiveClickMessage)
 }
 
 @PrimaryPort
@@ -19,8 +23,5 @@ interface RegisterLiveClickListener {
 
 @PrimaryPort
 interface BroadcastLiveClick {
-    fun broadcast(
-        hash: String,
-        timestamp: Long,
-    )
+    fun broadcast(message: LiveClickMessage)
 }

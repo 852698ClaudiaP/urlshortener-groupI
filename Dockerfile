@@ -5,4 +5,5 @@ RUN apt-get update \
 WORKDIR /app
 COPY build/libs/urlshortener.jar app.jar
 EXPOSE 8080
-ENTRYPOINT ["java", "-jar", "/app/app.jar", "--spring.profiles.active=docker"]
+ENV SPRING_PROFILES_ACTIVE=docker
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]

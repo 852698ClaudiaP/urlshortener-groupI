@@ -57,18 +57,26 @@ Day-to-day coding uses `./gradlew bootRun` (in-memory HSQLDB). Demo and grading 
 # Run all tests
 ./gradlew test
 
-# Run the Proof of Concept test (Feature 0007: Live Click Stream)
-./gradlew test --tests "es.unizar.urlshortener.streaming.LiveClickStreamTests"
+# Run the Feature 0007 (Live Click Stream) unit, E2E, and RabbitMQ Testcontainers tests
+./gradlew test --tests "es.unizar.urlshortener.streaming.*"
 ```
 
 ### Running the Product (Docker Compose)
 
 ```bash
-# Build and launch Postgres + 2 app replicas + Nginx Load Balancer
+# Build the jar first (used by Dockerfile)
+./gradlew bootJar
+
+# Build and launch Postgres + 2 app replicas + Nginx Load Balancer (default in-process mode)
 docker compose up --build
 
-# The application is available at http://localhost:8080
-# Connect to the live click stream via SSE:
+# Level-4 broker mode (Postgres + RabbitMQ + 2 app replicas + Nginx LB for cross-replica Live Click Stream)
+SPRING_PROFILES_ACTIVE=docker,broker docker compose --profile broker up --build
+
+# Verify cross-replica SSE fan-out through Nginx LB (http://localhost:8080)
+./scripts/verify-live-stream.sh
+
+# Or connect manually to the live click stream via SSE:
 curl -N http://localhost:8080/api/streaming/clicks
 ```
 

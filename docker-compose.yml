@@ -20,12 +20,18 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    environment:
+    environment: &app_env
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-docker}
+      REPLICA_ID: app1
       DB_HOST: db
       DB_PORT: 5432
       DB_NAME: urlshortener
       DB_USER: urlshortener
       DB_PASSWORD: urlshortener
+      RABBIT_HOST: rabbit
+      RABBIT_PORT: 5672
+      RABBIT_USER: guest
+      RABBIT_PASSWORD: guest
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health/readiness || exit 1"]
       interval: 10s
@@ -35,6 +41,9 @@ services:
 
   app2:
     <<: *app
+    environment:
+      <<: *app_env
+      REPLICA_ID: app2
 
   lb:
     image: nginx:1.27-alpine

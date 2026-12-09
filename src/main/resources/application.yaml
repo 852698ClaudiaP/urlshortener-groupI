@@ -18,13 +18,26 @@ spring:
       jdbc:
         schema-initialization:
           enabled: true
+      externalization:
+        enabled: false
+  rabbitmq:
+    listener:
+      simple:
+        auto-startup: false
 
 urlshortener:
+  replica-id: ${REPLICA_ID:${HOSTNAME:local}}
+  streaming:
+    timeout-ms: 60000
+    heartbeat-ms: 15000
   analytics:
     processed-click-retention: 7d
     processed-click-prune-cron: "0 0 3 * * *"
 
 management:
+  health:
+    rabbit:
+      enabled: false
   endpoint:
     health:
       probes:
@@ -54,17 +67,27 @@ spring:
           time_zone: UTC
 
 ---
-# Externalize events via broker stub
-# Activate: --spring.profiles.active=docker,broker
-# Requires: docker compose --profile broker up
+# Externalize LiveClickEvent across replicas via RabbitMQ fanout exchange
+# Activate: SPRING_PROFILES_ACTIVE=docker,broker docker compose --profile broker up --build
 spring:
   config:
     activate:
       on-profile: broker
-  # TODO: add spring-boot-starter-amqp and configure:
-  # rabbitmq:
-  #   host: rabbit
-  #   port: 5672
-  #   username: guest
-  #   password: guest
-  # See: https://docs.spring.io/spring-modulith/reference/events.html#externalization
+  modulith:
+    events:
+      externalization:
+        enabled: true
+  rabbitmq:
+    host: ${RABBIT_HOST:rabbit}
+    port: ${RABBIT_PORT:5672}
+    username: ${RABBIT_USER:guest}
+    password: ${RABBIT_PASSWORD:guest}
+    listener:
+      simple:
+        auto-startup: true
+        missing-queues-fatal: false
+
+management:
+  health:
+    rabbit:
+      enabled: true
