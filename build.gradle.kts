@@ -65,6 +65,7 @@ dependencies {
 
 tasks.withType<Test> {
     useJUnitPlatform()
+    systemProperty("spring.profiles.active", "test")
     finalizedBy(tasks.jacocoTestReport)
     // JDK 21+ warns on dynamic agent attach; a future JDK will disallow it.
     jvmArgumentProviders.add(

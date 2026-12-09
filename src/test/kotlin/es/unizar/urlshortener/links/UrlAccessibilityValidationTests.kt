@@ -11,6 +11,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.verify
+import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.`when`
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -192,6 +194,32 @@ class UrlAccessibilityValidationTests {
         assertThrows(InvalidUrlException::class.java) { validator.validate("ftp://not-supported.org") }
         assertThrows(InvalidUrlException::class.java) { validator.validate("just-a-plain-string") }
         assertThrows(InvalidUrlException::class.java) { validator.validate("http://") }
+    }
+
+    @Test
+    fun `production default does not bypass validation for example_com`() {
+        val mockClient = mock(HttpClient::class.java)
+
+        @Suppress("UNCHECKED_CAST")
+        val mockResponse = mock(HttpResponse::class.java) as HttpResponse<Void>
+        `when`(mockResponse.statusCode()).thenReturn(200)
+        `when`(mockClient.send(any(HttpRequest::class.java), any<HttpResponse.BodyHandler<Void>>()))
+            .thenReturn(mockResponse)
+
+        val validator = HttpUrlAccessibilityValidator(mockClient)
+        assertDoesNotThrow { validator.validate("https://example.com/production-check") }
+
+        verify(mockClient).send(any(HttpRequest::class.java), any<HttpResponse.BodyHandler<Void>>())
+    }
+
+    @Test
+    fun `trusted host bypass is opt-in through configuration`() {
+        val mockClient = mock(HttpClient::class.java)
+        val validator = HttpUrlAccessibilityValidator(mockClient, trustedHostsConfig = "example.com")
+
+        assertDoesNotThrow { validator.validate("https://example.com/offline-check") }
+
+        verifyNoInteractions(mockClient)
     }
 
     @Test

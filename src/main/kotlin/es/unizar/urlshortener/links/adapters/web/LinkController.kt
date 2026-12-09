@@ -7,6 +7,7 @@ import es.unizar.urlshortener.links.application.RedirectShortUrl
 import es.unizar.urlshortener.links.application.ShortUrlExpiredException
 import es.unizar.urlshortener.links.application.UnsafeUrlException
 import es.unizar.urlshortener.links.application.UrlNotReachableException
+import jakarta.servlet.http.HttpServletRequest
 import org.springframework.format.annotation.DateTimeFormat
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
@@ -21,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder
 import java.net.URI
+import java.security.MessageDigest
 import java.time.Instant
 
 data class ShortUrlResponse(
@@ -60,8 +62,10 @@ class LinkController(
     @GetMapping("/{hash}")
     fun redirect(
         @PathVariable hash: String,
+        request: HttpServletRequest,
     ): ResponseEntity<Void> {
-        val redirection = redirectShortUrl.redirect(hash)
+        val visitorToken = extractVisitorToken(request)
+        val redirection = redirectShortUrl.redirect(hash, visitorToken)
         val headers = HttpHeaders()
         headers.location = URI.create(redirection.target)
         return ResponseEntity(headers, HttpStatus.TEMPORARY_REDIRECT)
@@ -103,4 +107,17 @@ class LinkController(
             title = "URL Unsafe"
             type = URI.create("https://httpstatuses.com/400")
         }
+
+    private fun extractVisitorToken(request: HttpServletRequest): String {
+        val forwardedFor =
+            request
+                .getHeader("X-Forwarded-For")
+                ?.split(",")
+                ?.firstOrNull()
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+        val rawIp = forwardedFor ?: request.remoteAddr?.takeIf { it.isNotBlank() } ?: "unknown"
+        val digest = MessageDigest.getInstance("SHA-256").digest(rawIp.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
 }

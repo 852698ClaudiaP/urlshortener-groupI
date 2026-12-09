@@ -77,7 +77,12 @@ fun interface CreateShortUrl {
 
 @PrimaryPort
 fun interface RedirectShortUrl {
-    fun redirect(hash: String): Redirection
+    fun redirect(
+        hash: String,
+        visitorToken: String,
+    ): Redirection
+
+    fun redirect(hash: String): Redirection = redirect(hash, "anonymous")
 }
 
 @PrimaryPort

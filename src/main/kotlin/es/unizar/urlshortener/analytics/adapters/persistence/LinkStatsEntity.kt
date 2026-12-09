@@ -13,6 +13,17 @@ class LinkStatsEntity(
     var hash: String,
     var totalClicks: Long = 0,
     var expiresAt: Instant? = null,
+    var lastClick: Instant? = null,
 )
 
-fun LinkStatsEntity.toDomain() = LinkStats(hash = hash, totalClicks = totalClicks, expiresAt = expiresAt)
+fun LinkStatsEntity.toDomain(
+    uniqueVisitors: Long = 0,
+    recentClickRate: Double = 0.0,
+) = LinkStats(
+    hash = hash,
+    totalClicks = totalClicks,
+    expiresAt = expiresAt,
+    uniqueVisitors = uniqueVisitors,
+    lastClick = lastClick,
+    recentClickRate = recentClickRate,
+)
