@@ -7,10 +7,12 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.http.MediaType.APPLICATION_FORM_URLENCODED
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.request
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.util.concurrent.TimeUnit
 
@@ -22,17 +24,7 @@ class LinkFlowTests {
 
     @Test
     fun `create then redirect updates stats`() {
-        val create =
-            mockMvc
-                .perform(
-                    post("/api/link")
-                        .contentType(APPLICATION_FORM_URLENCODED)
-                        .param("url", "https://example.com/seed"),
-                ).andExpect(status().isCreated)
-                .andExpect(jsonPath("$.hash").isString)
-                .andReturn()
-
-        val hash = read<String>(create.response.contentAsString, "$.hash")
+        val hash = createShortUrl()
 
         mockMvc
             .perform(get("/$hash"))
@@ -50,5 +42,23 @@ class LinkFlowTests {
             Thread.sleep(100)
         }
         assert(ok) { "link stats did not reach totalClicks=1 within timeout" }
+    }
+
+    private fun createShortUrl(): String {
+        val asyncCreate =
+            mockMvc
+                .perform(
+                    post("/api/link")
+                        .contentType(APPLICATION_FORM_URLENCODED)
+                        .param("url", "https://example.com/seed"),
+                ).andExpect(request().asyncStarted())
+                .andReturn()
+        val create =
+            mockMvc
+                .perform(asyncDispatch(asyncCreate))
+                .andExpect(status().isCreated)
+                .andExpect(jsonPath("$.hash").isString)
+                .andReturn()
+        return read<String>(create.response.contentAsString, "$.hash")
     }
 }

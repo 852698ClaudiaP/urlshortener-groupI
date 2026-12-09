@@ -18,18 +18,20 @@ WebClient; test with Google’s malware test URL.
 
 ---
 
-## Later (after the 2 October agreement)
-
-- **ADR:** none | docs/adr/NNNN-….md *(by when a choice locks a module, the broker, or a library)*
+- **ADR:** [`0009-fail-open-and-fail-close-policy.md`](../adr/0009-fail-open-and-fail-close-policy.md)
 
 ### Acceptance criteria
 
-- [ ] …
-- [ ] …
+- [ ] An unsafe URL is rejected
+- [ ] Repeated safe URL lookup uses the 
+- [ ] URL cache can be cleared
+- [ ] Google service unavailability still allows creation and redirection
+- [ ] non-safe results are not cached
 
 ### Scale evidence
 
-Fill this section with the evidence of the scalability of the feature.
+- [x] Level 2 - `AsyncLinkCreation` uses `@Async` to run the link-creation use case on Spring's async executor
+- [ ] `docker compose --profile load run --rm k6` not run yet - concurrent `POST /api/link` and `GET /{hash}` through the load balancer; without a Google API key this measures the fail-open path, not Google API latency.
 
 ### Qualities
 
@@ -45,7 +47,6 @@ Fill **Assessed** with the grade you claim; **How to test** must falsify that nu
 
 ### AI disclosure
 
-- **Tools / skills:** …
-- **Used for:** …
-- **Human-reviewed:** …
-- Or: **No AI assistance** was used for this feature.
+- **Tools / skills:** ChatGPT, Codex
+- **Used for:** explaining the project structure, creating skeleton files and code blocks, debugging, discussing implementation options
+- **Human-reviewed:** I reviewed every change made by AI and adjusted code that didn't fit my needs

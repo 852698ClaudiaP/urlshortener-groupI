@@ -1,6 +1,5 @@
 package es.unizar.urlshortener.links.adapters.web
 
-import es.unizar.urlshortener.links.application.CreateShortUrl
 import es.unizar.urlshortener.links.application.InvalidUrlException
 import es.unizar.urlshortener.links.application.LinkNotFoundException
 import es.unizar.urlshortener.links.application.RedirectShortUrl
@@ -21,9 +20,11 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder
+import org.springframework.web.util.UriComponentsBuilder
 import java.net.URI
 import java.security.MessageDigest
 import java.time.Instant
+import java.util.concurrent.CompletableFuture
 
 data class ShortUrlResponse(
     val url: String,
@@ -33,7 +34,7 @@ data class ShortUrlResponse(
 
 @RestController
 class LinkController(
-    private val createShortUrl: CreateShortUrl,
+    private val asyncLinkCreation: AsyncLinkCreation,
     private val redirectShortUrl: RedirectShortUrl,
 ) {
     @PostMapping(
@@ -46,17 +47,19 @@ class LinkController(
         @RequestParam(required = false)
         @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
         expiresAt: Instant?,
-    ): ResponseEntity<ShortUrlResponse> {
-        val created = createShortUrl.create(url, expiresAt)
-        val location =
-            ServletUriComponentsBuilder
-                .fromCurrentContextPath()
-                .path("/{hash}")
-                .buildAndExpand(created.hash)
-                .toUri()
-        return ResponseEntity.created(location).body(
-            ShortUrlResponse(url = location.toString(), hash = created.hash, expiresAt = expiresAt),
-        )
+    ): CompletableFuture<ResponseEntity<ShortUrlResponse>> {
+        val contextUri = ServletUriComponentsBuilder.fromCurrentContextPath().build().toUri()
+        return asyncLinkCreation.create(url, expiresAt).thenApply { created ->
+            val location =
+                UriComponentsBuilder
+                    .fromUri(contextUri)
+                    .path("/{hash}")
+                    .buildAndExpand(created.hash)
+                    .toUri()
+            ResponseEntity.created(location).body(
+                ShortUrlResponse(url = location.toString(), hash = created.hash, expiresAt = expiresAt),
+            )
+        }
     }
 
     @GetMapping("/{hash}")

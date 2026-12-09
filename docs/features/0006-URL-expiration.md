@@ -17,18 +17,19 @@ Users optionally set an expiration date/time at creation. Accesses after expiry 
 
 ---
 
-## Later (after the 2 October agreement)
-
-- **ADR:** [`0004-URL-expiration.md`](../adr/0004-URL-expiration.md)
+- **ADR:** [`0004-shedlock-and-leader-election.md`](../adr/0004-shedlock-and-leader-election.md)
 
 ### Acceptance criteria
 
-- [ ] …
-- [ ] …
+- [ ] An expired short URL cannot be redirected
+- [ ] A short URL with future expiration can be redirected
+- [ ] A sweep deletes expired URLs and keeps active URLs
+- [ ] Only one instance at a time can execute the sweep
 
 ### Scale evidence
 
-Fill this section with the evidence of the scalability of the feature.
+- [x] Level 3 - links publishes the team-owned `ShortUrlExpiredEvent`; analytics consumes it asynchronously through `LinkStatsListener.onExpired` and `@ApplicationModuleListener`. `UrlExpirationTests` covers the sweep, ShedLock with another instance holding the lock, and analytics event consumption.
+- [ ] `docker compose --profile load run --rm k6` not run yet - concurrent `POST /api/link` and `GET /{hash}` through the load balancer. This product-wide load test does not trigger the scheduled expiration sweep; its cross-replica lock behavior is covered by `UrlExpirationTests`.
 
 ### Qualities
 
@@ -44,7 +45,6 @@ Fill **Assessed** with the grade you claim; **How to test** must falsify that nu
 
 ### AI disclosure
 
-- **Tools / skills:** …
-- **Used for:** …
-- **Human-reviewed:** …
-- Or: **No AI assistance** was used for this feature.
+- **Tools / skills:** ChatGPT, Codex
+- **Used for:** explaining the project structure, creating skeleton files and code blocks, debugging, discussing implementation options
+- **Human-reviewed:** I reviewed every change made by AI and adjusted code that didn't fit my needs

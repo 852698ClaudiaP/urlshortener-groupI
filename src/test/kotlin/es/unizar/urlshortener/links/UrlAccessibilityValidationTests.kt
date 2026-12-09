@@ -19,9 +19,11 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.http.MediaType.APPLICATION_FORM_URLENCODED
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.request
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.io.IOException
 import java.net.http.HttpClient
@@ -224,24 +226,36 @@ class UrlAccessibilityValidationTests {
 
     @Test
     fun `POST link with invalid syntax returns 400 ProblemDetail RFC 9457`() {
+        val asyncResult =
+            mockMvc
+                .perform(
+                    post("/api/link")
+                        .contentType(APPLICATION_FORM_URLENCODED)
+                        .param("url", "not-a-valid-url"),
+                ).andExpect(request().asyncStarted())
+                .andReturn()
+
         mockMvc
-            .perform(
-                post("/api/link")
-                    .contentType(APPLICATION_FORM_URLENCODED)
-                    .param("url", "not-a-valid-url"),
-            ).andExpect(status().isBadRequest)
+            .perform(asyncDispatch(asyncResult))
+            .andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.status").value(400))
             .andExpect(jsonPath("$.title").value("Invalid URL"))
     }
 
     @Test
     fun `POST link with valid reserved documentation domain returns 201 Created`() {
+        val asyncResult =
+            mockMvc
+                .perform(
+                    post("/api/link")
+                        .contentType(APPLICATION_FORM_URLENCODED)
+                        .param("url", "https://example.com/ac1-test"),
+                ).andExpect(request().asyncStarted())
+                .andReturn()
+
         mockMvc
-            .perform(
-                post("/api/link")
-                    .contentType(APPLICATION_FORM_URLENCODED)
-                    .param("url", "https://example.com/ac1-test"),
-            ).andExpect(status().isCreated)
+            .perform(asyncDispatch(asyncResult))
+            .andExpect(status().isCreated)
             .andExpect(header().exists("Location"))
             .andExpect(jsonPath("$.hash").isString)
     }

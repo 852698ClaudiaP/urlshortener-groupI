@@ -18,10 +18,12 @@ import org.springframework.http.MediaType.APPLICATION_FORM_URLENCODED
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.util.ReflectionTestUtils
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.request
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.io.IOException
 import java.net.http.HttpClient
@@ -52,12 +54,18 @@ class GoogleSafeBrowsingTests {
     fun `Google malware test URL is rejected with 400`() {
         mockGoogleResponse()
 
+        val asyncResult =
+            mockMvc
+                .perform(
+                    post("/api/link")
+                        .contentType(APPLICATION_FORM_URLENCODED)
+                        .param("url", "http://testsafebrowsing.appspot.com/s/malware.html"),
+                ).andExpect(request().asyncStarted())
+                .andReturn()
+
         mockMvc
-            .perform(
-                post("/api/link")
-                    .contentType(APPLICATION_FORM_URLENCODED)
-                    .param("url", "http://testsafebrowsing.appspot.com/s/malware.html"),
-            ).andExpect(status().isBadRequest)
+            .perform(asyncDispatch(asyncResult))
+            .andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.status").value(400))
             .andExpect(jsonPath("$.title").value("URL Unsafe"))
     }
@@ -99,13 +107,18 @@ class GoogleSafeBrowsingTests {
     @Test
     fun `Google unavailability still allows creation and redirection`() {
         mockGoogleUnavailable()
-        val createResult =
+        val asyncResult =
             mockMvc
                 .perform(
                     post("/api/link")
                         .contentType(APPLICATION_FORM_URLENCODED)
                         .param("url", "https://example.com"),
-                ).andExpect(status().isCreated)
+                ).andExpect(request().asyncStarted())
+                .andReturn()
+        val createResult =
+            mockMvc
+                .perform(asyncDispatch(asyncResult))
+                .andExpect(status().isCreated)
                 .andReturn()
         val hash = read<String>(createResult.response.contentAsString, "$.hash")
 

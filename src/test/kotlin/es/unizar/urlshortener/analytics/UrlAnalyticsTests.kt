@@ -14,9 +14,11 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.http.MediaType.APPLICATION_FORM_URLENCODED
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.request
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.time.Instant
 import java.util.UUID
@@ -160,13 +162,18 @@ class UrlAnalyticsTests {
     }
 
     private fun createShortLink(target: String): String {
-        val create =
+        val asyncCreate =
             mockMvc
                 .perform(
                     post("/api/link")
                         .contentType(APPLICATION_FORM_URLENCODED)
                         .param("url", target),
-                ).andExpect(status().isCreated)
+                ).andExpect(request().asyncStarted())
+                .andReturn()
+        val create =
+            mockMvc
+                .perform(asyncDispatch(asyncCreate))
+                .andExpect(status().isCreated)
                 .andReturn()
         return read(create.response.contentAsString, "$.hash")
     }

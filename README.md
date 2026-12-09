@@ -67,6 +67,7 @@ Day-to-day coding uses `./gradlew bootRun` (in-memory HSQLDB). Demo and grading 
 # Build and launch Postgres + 2 app replicas + Nginx Load Balancer
 docker compose up --build
 
+# To use google safe browsing configure an api-key with $env:GOOGLE_SAFE_BROWSING_API_KEY = <key>
 # The application is available at http://localhost:8080
 # Connect to the live click stream via SSE:
 curl -N http://localhost:8080/api/streaming/clicks
