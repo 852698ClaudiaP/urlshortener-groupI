@@ -23,8 +23,10 @@ import org.springframework.context.annotation.Import
 import org.springframework.http.MediaType
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.request
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.testcontainers.junit.jupiter.Testcontainers
 import tools.jackson.databind.ObjectMapper
@@ -116,13 +118,18 @@ class LiveClickStreamRabbitTests {
 
     // Helper: creates a short URL via POST /api/link and returns its hash.
     private fun createShortUrl(target: String): String {
-        val result =
+        val pending =
             mockMvc
                 .perform(
                     post("/api/link")
                         .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                         .param("url", target),
-                ).andExpect(status().isCreated)
+                ).andExpect(request().asyncStarted())
+                .andReturn()
+        val result =
+            mockMvc
+                .perform(asyncDispatch(pending))
+                .andExpect(status().isCreated)
                 .andReturn()
         return read(result.response.contentAsString, "$.hash")
     }
