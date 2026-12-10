@@ -18,20 +18,24 @@ WebClient; test with Google’s malware test URL.
 
 ---
 
+## Later (after the 2 October agreement)
+
 - **ADR:** [`0010-fail-open-and-fail-close-policy.md`](../adr/0010-fail-open-and-fail-close-policy.md)
 
 ### Acceptance criteria
 
-- [ ] An unsafe URL is rejected
-- [ ] Repeated safe URL lookup uses the 
-- [ ] URL cache can be cleared
-- [ ] Google service unavailability still allows creation and redirection
-- [ ] non-safe results are not cached
+- [x] An unsafe URL is rejected with HTTP 400 and RFC 9457 ProblemDetail (`"URL Unsafe"`, `GoogleSafeBrowsingTests`)
+- [x] Repeated safe URL lookup uses the cache (`CachedSafeBrowsingLookup`, `GoogleSafeBrowsingTests`)
+- [x] Safe URL cache can be cleared (`evictExpiredSafeResults`, `GoogleSafeBrowsingTests`)
+- [x] Google service unavailability still allows creation and redirection (fail-open policy, `GoogleSafeBrowsingTests`)
+- [x] Non-safe results (`UNSAFE`, `UNAVAILABLE`) are not cached (`GoogleSafeBrowsingTests`)
 
 ### Scale evidence
 
-- [x] Level 2 - `AsyncLinkCreation` uses `@Async` to run the link-creation use case on Spring's async executor
-- [ ] `docker compose --profile load run --rm k6` not run yet - concurrent `POST /api/link` and `GET /{hash}` through the load balancer; without a Google API key this measures the fail-open path, not Google API latency.
+- [x] **Delivered level: 2 (asynchronous creation path).** `LinkController.create` returns a `DeferredResult` and executes `CreateShortUrl.create` (including `GoogleSafeBrowsingUrlChecker.check`) on the bounded `urlValidationExecutor` (core 4, max 8, queue 50, `url-validation-*`) outside the DB transaction, so servlet threads are not pinned during the external Safe Browsing call (2s connect timeout, 3s request timeout).
+- [x] **Caching & fail-open resilience:** `CachedSafeBrowsingLookup` (`@Cacheable("safeBrowsing")`, 5-minute periodic eviction) avoids redundant Google API lookups for safe URLs without caching `UNSAFE`/`UNAVAILABLE` outcomes, and fails open on outages per [ADR 0010](../adr/0010-fail-open-and-fail-close-policy.md).
+- [x] **Automated evidence:** `GoogleSafeBrowsingTests` (5/5 passing, verifying `request().asyncStarted()` + `asyncDispatch`), `AsyncCreateShortUrlTests`, and `AsyncValidationSaturationTests` pass under `./gradlew check`.
+- [ ] `docker compose --profile load run --rm k6` not run yet - concurrent `POST /api/link` and `GET /{hash}` through the load balancer; without a Google API key this measures the fail-open path, not live Google API latency.
 
 ### Qualities
 
@@ -39,11 +43,11 @@ Fill **Assessed** with the grade you claim; **How to test** must falsify that nu
 
 | Quality | Assessed | How to test |
 | --- | --- | --- |
-| **Correctness** | 0 \| 5 | Acceptance tests for this feature |
-| **Scalability** | 0–3.5 | Scale evidence above. Not `ModularityTests`. |
-| **Engineering** | 0 \| 0.75 \| 1.5 | Hard gates: AI disclosure + `./gradlew check`. Then ADR + `ModularityTests`: both → **1.5**, one → **0.75**. |
+| **Correctness** | 5 | `GoogleSafeBrowsingTests` (5/5 passing: unsafe 400 rejection, cache hit, cache clear, fail-open creation/redirect, non-safe results not cached) runs under `./gradlew check`. |
+| **Scalability** | 3.5 | Expected Level 2, delivered Level 2: `LinkController.create` runs validation asynchronously via `DeferredResult` + bounded `urlValidationExecutor` (`GoogleSafeBrowsingTests`, `AsyncCreateShortUrlTests`, `AsyncValidationSaturationTests`). |
+| **Engineering** | 1.5 | AI disclosure below + `./gradlew check` green + [ADR 0010](../adr/0010-fail-open-and-fail-close-policy.md) + `ModularityTests` green. |
 
-**Indicative total:** _ / 10
+**Indicative total:** 10 / 10
 
 ### AI disclosure
 

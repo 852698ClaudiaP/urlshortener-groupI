@@ -17,18 +17,21 @@ Users optionally set an expiration date/time at creation. Accesses after expiry 
 
 ---
 
+## Later (after the 2 October agreement)
+
 - **ADR:** [`0004-shedlock-and-leader-election.md`](../adr/0004-shedlock-and-leader-election.md)
 
 ### Acceptance criteria
 
-- [ ] An expired short URL cannot be redirected
-- [ ] A short URL with future expiration can be redirected
-- [ ] A sweep deletes expired URLs and keeps active URLs
-- [ ] Only one instance at a time can execute the sweep
+- [x] An expired short URL cannot be redirected (`ShortUrlExpiredException` → HTTP `410 Gone` ProblemDetail, `UrlExpirationTests`)
+- [x] A short URL with future expiration can be redirected (`UrlExpirationTests`)
+- [x] A sweep deletes expired URLs and keeps active URLs (`DeleteExpiredShortUrls`, `UrlExpirationTests`)
+- [x] Only one instance at a time can execute the sweep (`ExpiredShortUrlSweep` + ShedLock `JdbcTemplateLockProvider`, `UrlExpirationTests`)
+- [x] Expiry publishes team-owned `ShortUrlExpiredEvent` consumed asynchronously by `analytics` (`LinkStatsListener.onExpired`, `UrlExpirationTests`)
 
 ### Scale evidence
 
-- [x] Level 3 - links publishes the team-owned `ShortUrlExpiredEvent`; analytics consumes it asynchronously through `LinkStatsListener.onExpired` and `@ApplicationModuleListener`. `UrlExpirationTests` covers the sweep, ShedLock with another instance holding the lock, and analytics event consumption.
+- [x] **Delivered level: 3 (event-coupled & multi-replica safe).** `links` publishes the team-owned `ShortUrlExpiredEvent`; `analytics` consumes it asynchronously via `LinkStatsListener.onExpired` (`@ApplicationModuleListener`). `ExpiredShortUrlSweep` uses `@Scheduled` + ShedLock (`JdbcTemplateLockProvider`, lock `sweepExpiredUrls`) so only one replica runs the sweep at a time. `UrlExpirationTests` (5/5 passing under `./gradlew check`) covers expired rejection, future redirect, sweep filtering, competing-instance ShedLock exclusion, and analytics event consumption.
 - [ ] `docker compose --profile load run --rm k6` not run yet - concurrent `POST /api/link` and `GET /{hash}` through the load balancer. This product-wide load test does not trigger the scheduled expiration sweep; its cross-replica lock behavior is covered by `UrlExpirationTests`.
 
 ### Qualities
@@ -37,11 +40,11 @@ Fill **Assessed** with the grade you claim; **How to test** must falsify that nu
 
 | Quality | Assessed | How to test |
 | --- | --- | --- |
-| **Correctness** | 0 \| 5 | Acceptance tests for this feature |
-| **Scalability** | 0–3.5 | Scale evidence above. Not `ModularityTests`. |
-| **Engineering** | 0 \| 0.75 \| 1.5 | Hard gates: AI disclosure + `./gradlew check`. Then ADR + `ModularityTests`: both → **1.5**, one → **0.75**. |
+| **Correctness** | 5 | `UrlExpirationTests` (5/5 passing: expired redirect blocked, future expiry redirected, sweep deletes only expired URLs, ShedLock single-instance exclusion, `analytics` consumes `ShortUrlExpiredEvent`) runs under `./gradlew check`. |
+| **Scalability** | 3.5 | Expected Level 3, delivered Level 3: ShedLock coordinates sweeps across replicas and `ShortUrlExpiredEvent` decouples `analytics` asynchronously via `@ApplicationModuleListener` (`UrlExpirationTests`, `ModularityTests`). |
+| **Engineering** | 1.5 | AI disclosure below + `./gradlew check` green + [ADR 0004](../adr/0004-shedlock-and-leader-election.md) + `ModularityTests` green. |
 
-**Indicative total:** _ / 10
+**Indicative total:** 10 / 10
 
 ### AI disclosure
 
