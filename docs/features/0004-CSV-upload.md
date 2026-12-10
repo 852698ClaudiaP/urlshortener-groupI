@@ -21,32 +21,30 @@ for Level 2; Modulith outbox for Level 4.
 
 ## Later (after the 2 October agreement)
 
-- **ADR:** [docs/adr/0007-CSV-upload.md](../adr/-CSV-upload.md)
+- **ADR:** [docs/adr/0007-CSV-upload.md]
 
 ### Acceptance criteria
 
-- [ ] …
-- [ ] …
+- [ ] The test checks that the CSV generates another csv with shortened URLs
 
 ### Scale evidence
 
-Fill this section with the evidence of the scalability of the feature.
+The code doesn't get blocked if any of the URL creation fails
 
 ### Qualities
 
 Fill **Assessed** with the grade you claim; **How to test** must falsify that number if it failed.
 
-| Quality | Assessed | How to test |
-| --- | --- | --- |
-| **Correctness** | 0 \| 5 | Acceptance tests for this feature |
-| **Scalability** | 0–3.5 | Scale evidence above. Not `ModularityTests`. |
-| **Engineering** | 0 \| 0.75 \| 1.5 | Hard gates: AI disclosure + `./gradlew check`. Then ADR + `ModularityTests`: both → **1.5**, one → **0.75**. |
+| Quality | Assessed       | How to test                                                                                                 |
+| --- |----------------|-------------------------------------------------------------------------------------------------------------|
+| **Correctness** | 4          | Passes the test                                                                                             |
+| **Scalability** | 1          | Scale evidence above. Not `ModularityTests`.                                                                |
+| **Engineering** | 0.75 | Hard gates: AI disclosure + `./gradlew check`. Then ADR + `ModularityTests`: both → **1.5**, one → **0.75**. |
 
-**Indicative total:** _ / 10
+**Indicative total:** 5.75 / 10
 
 ### AI disclosure
 
-- **Tools / skills:** …
-- **Used for:** …
-- **Human-reviewed:** …
-- Or: **No AI assistance** was used for this feature.
+- **Tools / skills:** ChatGPT, GitHub Copilot
+- **Used for:** Research features like modulith and outboxes and generating
+- **Human-reviewed:** I have revised all of the code to make sure I understand it and it fullfills the requirements
