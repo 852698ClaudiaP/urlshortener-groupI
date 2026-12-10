@@ -1,11 +1,17 @@
 package es.unizar.urlshortener.links.application
 
+import es.unizar.urlshortener.links.CSVRowRequestedEvent
 import es.unizar.urlshortener.links.CSVUploadedEvent
+import es.unizar.urlshortener.links.domain.CSVBatch
+import es.unizar.urlshortener.links.domain.CSVRow
 import org.apache.commons.csv.CSVFormat
+import org.apache.commons.csv.CSVParser
 import org.apache.commons.csv.CSVPrinter
+import org.apache.commons.csv.CSVRecord
 import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.InputStreamReader
@@ -17,6 +23,9 @@ import java.util.UUID
 class LinkCSVService(
     private val createShortUrl: CreateShortUrl,
     private val events: ApplicationEventPublisher,
+    private val codes: CSVCodeSource,
+    private val csvStore: CSVBatchStore,
+    private val csvRowStore: CSVRowStore,
 ) {
     private val logger = LoggerFactory.getLogger(LinkCSVService::class.java)
 
@@ -31,21 +40,85 @@ class LinkCSVService(
         val status: String,
     )
 
-    fun processCsv(input: InputStream): ByteArray {
-        val output = ByteArrayOutputStream()
-        val stats = ProcessingStats()
-
-        processInput(input, output, stats)
-        publishEvent(stats)
-
-        return output.toByteArray()
+    data class ParsedCSVRow(
+        val rowNumber: Int,
+        val values: Map<String, String>,
+    ) {
+        val url: String
+            get() = values["url"].orEmpty()
     }
 
-    private fun processInput(
-        input: InputStream,
-        output: ByteArrayOutputStream,
-        stats: ProcessingStats,
-    ) {
+    @Transactional
+    fun processCsv(input: InputStream) {
+        val uploadHash = codes.next()
+
+        val rows = parseCsv(input)
+
+        csvStore.insert(
+            CSVBatch(
+                hash = uploadHash,
+                totalRows = rows.size,
+                successfulRows = 0,
+                failedRows = 0,
+                status = "PROCESSING",
+            ),
+        )
+
+        rows.forEach { row ->
+            val rowHash = codes.next()
+
+            csvRowStore.insert(
+                CSVRow(
+                    hash = rowHash,
+                    uploadId = uploadHash,
+                    url = row.url,
+                    shortUrl = null,
+                    status = "PENDING",
+                ),
+            )
+
+            events.publishEvent(
+                CSVRowRequestedEvent(
+                    uploadHash = uploadHash,
+                    rowHash = rowHash,
+                    url = row.url,
+                ),
+            )
+        }
+    }
+
+    private fun parseCsv(input: InputStream): List<ParsedCSVRow> {
+        InputStreamReader(input, UTF_8).use { reader ->
+
+            val format =
+                CSVFormat.RFC4180
+                    .builder()
+                    .setHeader()
+                    .setSkipHeaderRecord(true)
+                    .get()
+
+            format.parse(reader).use { parser ->
+
+                val headers = parser.headerNames
+
+                require("url" in headers) {
+                    "CSV must contain a 'url' column"
+                }
+
+                return parser.records.mapIndexed { index, record ->
+                    ParsedCSVRow(
+                        rowNumber = index + 1,
+                        values =
+                            headers.associateWith { header ->
+                                record.get(header)
+                            },
+                    )
+                }
+            }
+        }
+    }
+
+    private fun createParser(input: InputStream): CSVParser {
         InputStreamReader(input, UTF_8).use { reader ->
             val parser =
                 CSVFormat.RFC4180
@@ -55,24 +128,14 @@ class LinkCSVService(
                     .get()
                     .parse(reader)
 
-            parser.use {
-                val headers = parser.headerNames
-
-                require("url" in headers) {
-                    "CSV must contain a 'url' column"
-                }
-
-                writeOutput(parser, output, headers, stats)
-            }
+            return parser
         }
     }
 
-    private fun writeOutput(
-        parser: org.apache.commons.csv.CSVParser,
+    private fun createPrinter(
         output: ByteArrayOutputStream,
         headers: List<String>,
-        stats: ProcessingStats,
-    ) {
+    ): CSVPrinter {
         val outputHeaders = headers + listOf("shortUrl", "status")
 
         OutputStreamWriter(output, UTF_8).use { writer ->
@@ -84,16 +147,12 @@ class LinkCSVService(
                         .setHeader(*outputHeaders.toTypedArray())
                         .get(),
                 )
-            printer.use {
-                parser.forEach { record ->
-                    processRecord(record, headers, printer, stats)
-                }
-            }
+            return printer
         }
     }
 
     private fun processRecord(
-        record: org.apache.commons.csv.CSVRecord,
+        record: CSVRecord,
         headers: List<String>,
         printer: CSVPrinter,
         stats: ProcessingStats,

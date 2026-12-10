@@ -4,7 +4,7 @@ import java.time.Instant
 import java.util.UUID
 
 /**
- * Published after a short URL is persisted.
+ * Published after all the rows from a CSV are persisted.
  */
 data class CSVUploadedEvent(
     val uploadId: UUID,

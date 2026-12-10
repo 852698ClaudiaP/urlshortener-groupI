@@ -1,5 +1,7 @@
 package es.unizar.urlshortener.links.application
 
+import es.unizar.urlshortener.links.domain.CSVBatch
+import es.unizar.urlshortener.links.domain.CSVRow
 import es.unizar.urlshortener.links.domain.ShortUrl
 import org.jmolecules.architecture.hexagonal.PrimaryPort
 import org.jmolecules.architecture.hexagonal.SecondaryPort
@@ -88,4 +90,36 @@ fun interface RedirectShortUrl {
 @PrimaryPort
 fun interface DeleteExpiredShortUrls {
     fun delete(cutoff: Instant)
+}
+
+@SecondaryPort
+interface CSVBatchStore {
+    fun insert(batch: CSVBatch): CSVBatch
+
+    fun findById(hash: String): Optional<CSVBatch>
+
+    fun update(batch: CSVBatch): CSVBatch
+}
+
+@SecondaryPort
+fun interface CSVCodeSource {
+    fun next(): String
+}
+
+@SecondaryPort
+interface CSVRowStore {
+    fun insert(batch: CSVRow): CSVRow
+
+    fun findById(hash: String): Optional<CSVRow>
+
+    fun update(batch: CSVRow): CSVRow
+
+    fun tryMarkProcessing(rowHash: String): Boolean
+
+    fun markCreated(
+        rowHash: String,
+        shortUrl: String,
+    ): Boolean
+
+    fun markFailed(rowHash: String): Boolean
 }
