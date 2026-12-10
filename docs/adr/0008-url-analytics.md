@@ -57,4 +57,4 @@ Several constraints shape the design:
 - [x] Read model, listener, and RFC 9457 error handling in `analytics`
 - [x] Acceptance and concurrency tests in `UrlAnalyticsTests` (7/7 passing)
 - [x] `./gradlew check` green (ktlint + detekt + `ModularityTests` + tests + JaCoCo >= 60%)
-- [ ] Run `docker compose up --build -d` and `docker compose --profile load run --rm k6` with Docker Desktop running
+- [x] Run `docker compose up --build -d` and `docker compose --profile load run --rm k6` with Docker Desktop running

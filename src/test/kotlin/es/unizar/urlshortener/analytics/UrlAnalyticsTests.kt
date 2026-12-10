@@ -162,7 +162,7 @@ class UrlAnalyticsTests {
     }
 
     private fun createShortLink(target: String): String {
-        val asyncCreate =
+        val pending =
             mockMvc
                 .perform(
                     post("/api/link")
@@ -170,12 +170,12 @@ class UrlAnalyticsTests {
                         .param("url", target),
                 ).andExpect(request().asyncStarted())
                 .andReturn()
-        val create =
+        val created =
             mockMvc
-                .perform(asyncDispatch(asyncCreate))
+                .perform(asyncDispatch(pending))
                 .andExpect(status().isCreated)
                 .andReturn()
-        return read(create.response.contentAsString, "$.hash")
+        return read(created.response.contentAsString, "$.hash")
     }
 
     private fun awaitStats(
