@@ -45,7 +45,7 @@ export const options = {
 const BASE = __ENV.BASE_URL || "http://localhost:8080";
 
 export default function () {
-  const create = http.post(`${BASE}/api/link`, { url: "https://example.com/load" });
+  const create = http.post(`${BASE}/api/link`, { url: "https://example.com" });
   check(create, { "create 201": (r) => r.status === 201 });
   let hash = null;
   try {

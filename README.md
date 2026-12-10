@@ -64,23 +64,45 @@ Day-to-day coding uses `./gradlew bootRun` (in-memory HSQLDB). Demo and grading 
 ### Running the Product (Docker Compose)
 
 ```bash
-# Build the jar first (used by Dockerfile)
+# Build the jar first (also built automatically by ./gradlew check)
 ./gradlew bootJar
 
 # Build and launch Postgres + 2 app replicas + Nginx Load Balancer (default in-process mode)
-docker compose up --build
+docker compose up --build -d
 
-# To use google safe browsing configure an api-key with $env:GOOGLE_SAFE_BROWSING_API_KEY = <key>
+# To use Google Safe Browsing, export GOOGLE_SAFE_BROWSING_API_KEY before starting Compose
 
 # Level-4 broker mode (Postgres + RabbitMQ + 2 app replicas + Nginx LB for cross-replica Live Click Stream)
-SPRING_PROFILES_ACTIVE=docker,broker docker compose --profile broker up --build
-
-# Verify cross-replica SSE fan-out through Nginx LB (http://localhost:8080)
-./scripts/verify-live-stream.sh
-
-# Or connect manually to the live click stream via SSE:
-curl -N http://localhost:8080/api/streaming/clicks
+SPRING_PROFILES_ACTIVE=docker,broker docker compose --profile broker up --build -d
 ```
+
+### Running the Load Test and Producing Scale Evidence
+
+```bash
+# Run the product-wide load test against the running Docker Compose stack (http://lb -> http://localhost:8080)
+docker compose --profile load run --rm k6
+
+# Or run k6 from the host against http://localhost:8080
+BASE_URL=http://localhost:8080 k6 run scripts/load.k6.js
+
+# Baseline throughput comparison script (host)
+./scripts/scale-baseline.sh
+
+# Feature 0007 (Level 4): verify cross-replica SSE fan-out through Nginx LB (--profile broker must be up)
+./scripts/verify-live-stream.sh
+./gradlew test --tests "es.unizar.urlshortener.streaming.LiveClickStreamRabbitTests"
+
+# Feature 0009 (Level 2): async DeferredResult + bounded executor evidence
+./gradlew test --tests "es.unizar.urlshortener.links.AsyncCreateShortUrlTests" --tests "es.unizar.urlshortener.links.AsyncValidationSaturationTests"
+
+# Feature 0006 (Level 3): ShedLock cross-replica sweep & ShortUrlExpiredEvent tests
+./gradlew test --tests "es.unizar.urlshortener.links.UrlExpirationTests"
+
+# Feature 0008 (Level 3): materialised analytics read model & concurrency tests
+./gradlew test --tests "es.unizar.urlshortener.analytics.UrlAnalyticsTests" --tests "es.unizar.urlshortener.analytics.LinkStatsConcurrencyTests"
+```
+
+After running `./gradlew check` or `./gradlew test`, JaCoCo coverage reports (overall and per-module) are generated in `build/reports/jacoco/`.
 
 ## Quality gates (CI enforced)
 

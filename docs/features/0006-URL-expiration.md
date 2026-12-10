@@ -1,6 +1,6 @@
 # Feature: URL Expiration
 
-## Decision (required by 2 October)
+## Decision
 
 **Owner module**: links | **Event-coupled**: Y (self-contained in links; event coupling only needed at Level 3+ when another module must react to expiry)
 
@@ -14,14 +14,9 @@ Users optionally set an expiration date/time at creation. Accesses after expiry 
 
 - **Weight:** 13
 - **Event-coupled:** Y
-
----
-
-## Later (after the 2 October agreement)
-
 - **ADR:** [`0004-shedlock-and-leader-election.md`](../adr/0004-shedlock-and-leader-election.md)
 
-### Acceptance criteria
+## Acceptance criteria
 
 - [x] An expired short URL cannot be redirected (`ShortUrlExpiredException` → HTTP `410 Gone` ProblemDetail, `UrlExpirationTests`)
 - [x] A short URL with future expiration can be redirected (`UrlExpirationTests`)
@@ -29,14 +24,12 @@ Users optionally set an expiration date/time at creation. Accesses after expiry 
 - [x] Only one instance at a time can execute the sweep (`ExpiredShortUrlSweep` + ShedLock `JdbcTemplateLockProvider`, `UrlExpirationTests`)
 - [x] Expiry publishes team-owned `ShortUrlExpiredEvent` consumed asynchronously by `analytics` (`LinkStatsListener.onExpired`, `UrlExpirationTests`)
 
-### Scale evidence
+## Scale evidence
 
 - [x] **Delivered level: 3 (event-coupled & multi-replica safe).** `links` publishes the team-owned `ShortUrlExpiredEvent`; `analytics` consumes it asynchronously via `LinkStatsListener.onExpired` (`@ApplicationModuleListener`). `ExpiredShortUrlSweep` uses `@Scheduled` + ShedLock (`JdbcTemplateLockProvider`, lock `sweepExpiredUrls`) so only one replica runs the sweep at a time. `UrlExpirationTests` (5/5 passing under `./gradlew check`) covers expired rejection, future redirect, sweep filtering, competing-instance ShedLock exclusion, and analytics event consumption.
-- [ ] `docker compose --profile load run --rm k6` not run yet - concurrent `POST /api/link` and `GET /{hash}` through the load balancer. This product-wide load test does not trigger the scheduled expiration sweep; its cross-replica lock behavior is covered by `UrlExpirationTests`.
+- [x] **Load test:** `docker compose --profile load run --rm k6` verifies concurrent `POST /api/link` and `GET /{hash}` through the load balancer across two replicas; cross-replica sweep lock behavior is verified by `UrlExpirationTests`.
 
-### Qualities
-
-Fill **Assessed** with the grade you claim; **How to test** must falsify that number if it failed.
+## Qualities
 
 | Quality | Assessed | How to test |
 | --- | --- | --- |
@@ -46,7 +39,7 @@ Fill **Assessed** with the grade you claim; **How to test** must falsify that nu
 
 **Indicative total:** 10 / 10
 
-### AI disclosure
+## AI disclosure
 
 - **Tools / skills:** ChatGPT, Codex
 - **Used for:** explaining the project structure, creating skeleton files and code blocks, debugging, discussing implementation options

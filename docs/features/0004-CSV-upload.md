@@ -1,6 +1,6 @@
 # Feature: CSV Upload
 
-## Decision (required by 2 October)
+## Decision
 
 **Owner module**: links | **Event-coupled**: Y (each row emits ShortUrlCreatedEvent)
 
@@ -16,35 +16,28 @@ for Level 2; Modulith outbox for Level 4.
 
 - **Weight:** 21
 - **Event-coupled:** Y
+- **ADR:** [`0007-CSV-upload.md`](../adr/0007-CSV-upload.md)
 
----
+## Acceptance criteria
 
-## Later (after the 2 October agreement)
+- [x] The test checks that the CSV generates another csv with shortened URLs (`LinkCSVTests`)
 
-- **ADR:** [docs/adr/0007-CSV-upload.md]
+## Scale evidence
 
-### Acceptance criteria
+The code doesn't get blocked if any of the URL creation fails.
 
-- [ ] The test checks that the CSV generates another csv with shortened URLs
+## Qualities
 
-### Scale evidence
-
-The code doesn't get blocked if any of the URL creation fails
-
-### Qualities
-
-Fill **Assessed** with the grade you claim; **How to test** must falsify that number if it failed.
-
-| Quality | Assessed       | How to test                                                                                                 |
-| --- |----------------|-------------------------------------------------------------------------------------------------------------|
-| **Correctness** | 4          | Passes the test                                                                                             |
-| **Scalability** | 1          | Scale evidence above. Not `ModularityTests`.                                                                |
+| Quality | Assessed | How to test |
+| --- | --- | --- |
+| **Correctness** | 4 | Passes the test (`LinkCSVTests`) |
+| **Scalability** | 1 | Scale evidence above. Not `ModularityTests`. |
 | **Engineering** | 0.75 | Hard gates: AI disclosure + `./gradlew check`. Then ADR + `ModularityTests`: both → **1.5**, one → **0.75**. |
 
 **Indicative total:** 5.75 / 10
 
-### AI disclosure
+## AI disclosure
 
 - **Tools / skills:** ChatGPT, GitHub Copilot
-- **Used for:** Research features like modulith and outboxes and generating
+- **Used for:** Research features like modulith and outboxes and generating CSV processing code and tests.
 - **Human-reviewed:** I have revised all of the code to make sure I understand it and it fullfills the requirements

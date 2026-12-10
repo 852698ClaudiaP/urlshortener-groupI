@@ -1,6 +1,6 @@
 # Feature: URL Accessibility Validation
 
-## Decision (required by 2 October)
+## Decision
 
 **Owner module**: links | **Event-coupled**:  N (asynchronous HTTP validation during creation — no
 event consumed)
@@ -20,14 +20,9 @@ Spring Boot ProblemDetail; Bean Validation @URL.
 
 - **Weight:** 8
 - **Event-coupled:** N
+- **ADR:** [`0006-url-accessibility-validation.md`](../adr/0006-url-accessibility-validation.md)
 
----
-
-## Later (after the 2 October agreement)
-
-- **ADR:** [docs/adr/0006-url-accessibility-validation.md](../adr/0006-url-accessibility-validation.md)
-
-### Acceptance criteria
+## Acceptance criteria
 
 - [x] **AC1: Accessible URL (2xx / 3xx)**: When issuing POST /api/link with a target URL that responds with an HTTP status code in the 2xx or 3xx range, the short link is created successfully returning HTTP 201 Created with the expected JSON payload and Location header.
 - [x] **AC2: Unreachable / dead URL (4xx / 5xx)**: If the target URL returns a client or server error code (4xx or 5xx), link creation is rejected with HTTP 400 Bad Request and an RFC 9457 ProblemDetail body stating that the target URL is not reachable.
@@ -35,7 +30,7 @@ Spring Boot ProblemDetail; Bean Validation @URL.
 - [x] **AC4: HEAD to GET fallback**: If the remote server rejects the HEAD method with 405 Method Not Allowed, the validator automatically performs a fallback GET request to verify reachability.
 - [x] **AC5: Invalid URL syntax**: If the provided URL is malformed or lacks an http/https scheme, it is immediately rejected with HTTP 400 Bad Request and an RFC 9457 ProblemDetail body before any network request is issued.
 
-### Scale evidence
+## Scale evidence
 
 - **Delivered level: 2 (asynchronous creation path).** `LinkController.create` returns a `DeferredResult` and submits the probe to the bounded `urlValidationExecutor`, so the servlet thread is released while the remote URL is being checked. The client still waits for the final `201`/`400`; the level-2 claim is about not pinning a container thread during the external round-trip.
 - **Bounded executor:** core 4, max 8, queue 50, named `url-validation-*`. When the queue is full the task is rejected immediately and the API returns `503 Service Unavailable`; it never creates unbounded threads.
@@ -45,7 +40,7 @@ Spring Boot ProblemDetail; Bean Validation @URL.
 - **Test isolation without weakening production:** the trusted-host allowlist lives only in the test profile (`application-test.yaml`); production validates every host (`UrlAccessibilityValidationTests`).
 - **Async evidence:** `AsyncCreateShortUrlTests` blocks a mocked validator, asserts that MockMvc has already started async processing, and only then releases the probe; the dispatched request returns `201`.
 
-### Qualities
+## Qualities
 
 Assessed against the **delivered** level: ExpectedLevel 2 (weight 8), ImplementedLevel 2 (asynchronous).
 
@@ -57,7 +52,7 @@ Assessed against the **delivered** level: ExpectedLevel 2 (weight 8), Implemente
 
 **Indicative total:** 10 / 10
 
-### AI disclosure
+## AI disclosure
 
 - **Tools / skills:** Antigravity (Gemini).                                                                                                                
 - **Used for:** Brainstorming edge cases for acceptance criteria, scaffolding `HttpUrlAccessibilityValidator.kt` with Java 25 HttpClient, drafting ADR 0006, configuring test mocks, and reviewing the async `DeferredResult`/executor refactor.                                                                                                                          

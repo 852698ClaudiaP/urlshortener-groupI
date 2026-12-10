@@ -1,6 +1,6 @@
 # ADR 0005: Live Click Stream Proof of Concept via Server-Sent Events
 
-- **Status:** Accepted
+- **Status:** Superseded by ADR-0009
 - **Date:** 2026-10-23
 - **Deciders:** Team / feature card [`0007-Live-Click-Stream-(SSE-WebSocket).md`](../features/0007-Live-Click-Stream-(SSE-WebSocket).md)
 

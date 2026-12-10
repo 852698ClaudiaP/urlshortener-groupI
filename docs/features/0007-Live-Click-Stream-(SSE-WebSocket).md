@@ -10,16 +10,11 @@ A client connected to replica A receives click events originating from replica B
 
 ---
 
-* Weight: 21
-* Event-coupled: Y
+- **Weight:** 21
+- **Event-coupled:** Y
+- **ADR:** [`0005-live-click-stream-poc.md`](../adr/0005-live-click-stream-poc.md) (PoC, superseded by ADR 0009) and [`0009-live-click-stream-level4-broker.md`](../adr/0009-live-click-stream-level4-broker.md) (Level-4 RabbitMQ fan-out)
 
----
-
-## Later (after the 2 October agreement)
-
-- **ADR:** [docs/adr/0005-live-click-stream-poc.md](../adr/0005-live-click-stream-poc.md) (PoC) and [docs/adr/0009-live-click-stream-level4-broker.md](../adr/0009-live-click-stream-level4-broker.md) (Level-4 RabbitMQ fan-out)
-
-### Acceptance criteria
+## Acceptance criteria
 
 - [x] **AC1: SSE endpoints and streaming headers:** `GET /api/streaming/clicks` and `GET /api/streaming/clicks/{hash}` respond `200 OK` with `Content-Type: text/event-stream`, `Cache-Control: no-cache`, `X-Accel-Buffering: no`, start async streaming, and immediately emit an initial `connected` event identifying the serving replica.
 - [x] **AC2: End-to-end live click delivery:** After creating a short URL (`POST /api/link`) and triggering a redirect (`GET /{hash}`), `clicks` records the click and publishes the team-owned `LiveClickEvent`, and `streaming` pushes the click event (`hash`, `timestamp`, `eventId`, `sourceReplica`, `servedBy`) to both global and matching hash subscribers.
@@ -28,7 +23,7 @@ A client connected to replica A receives click events originating from replica B
 - [x] **AC5: Idempotency and backpressure/disconnect safety:** Duplicate `eventId` deliveries from at-least-once broker redelivery are deduplicated; failing/disconnected subscribers are isolated and cleaned up immediately (including via periodic `: keepalive` heartbeats) without interrupting other subscribers.
 - [x] **AC6: Reverse-proxy streaming behind Nginx:** `docker/nginx.conf` disables proxy buffering and extends `proxy_read_timeout` on `/api/streaming/` so SSE events arrive immediately without 10-second disconnects.
 
-### Scale evidence
+## Scale evidence
 
 - **Delivered level: 4 (parallel · module-isolated · durable via external broker).**
 - **Transactional outbox + RabbitMQ fan-out:** `clicks.LiveClickEvent` is annotated with `@Externalized("live-clicks::click")` and persisted in PostgreSQL's `event_publication` outbox inside `RecordClickService`'s transaction before publication to RabbitMQ via `spring-modulith-events-amqp`. Each replica declares its own exclusive auto-delete queue bound to `FanoutExchange("live-clicks")` (`RabbitLiveClickConfiguration` / `RabbitLiveClickListener`).
@@ -37,9 +32,7 @@ A client connected to replica A receives click events originating from replica B
 - **Live 2-replica Docker Compose proof:** Running `./scripts/verify-live-stream.sh` against `SPRING_PROFILES_ACTIVE=docker,broker docker compose --profile broker up --build -d` connects an SSE client through Nginx LB (`http://localhost:8080/api/streaming/clicks/{hash}`), triggers redirects across both `app1` and `app2`, and verifies real-time delivery where `sourceReplica != servedBy`.
 - **Quality gates:** `./gradlew check` green (`ktlint`, `detekt`, `ModularityTests`, `HexagonalArchitectureTests`, unit/integration/Testcontainers tests, JaCoCo ≥ 60%).
 
-### Qualities
-
-Fill **Assessed** with the grade you claim; **How to test** must falsify that number if it failed.
+## Qualities
 
 | Quality | Assessed | How to test |
 | --- | --- | --- |
@@ -49,7 +42,7 @@ Fill **Assessed** with the grade you claim; **How to test** must falsify that nu
 
 **Indicative total:** 10 / 10
 
-### AI disclosure
+## AI disclosure
 
 - **Tools / skills:** Antigravity (Gemini).
 - **Used for:** Auditing the PoC against the Level-4 evaluation rubric, designing the Spring Modulith AMQP outbox + RabbitMQ `FanoutExchange` per-replica queue topology, hardening `StreamingController` / `LiveClickStreamService` / `docker/nginx.conf`, writing `LiveClickStreamTests`, `LiveClickStreamRabbitTests`, `scripts/verify-live-stream.sh`, and drafting ADR 0009 and this card's `## Later` section.

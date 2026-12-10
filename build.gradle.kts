@@ -129,7 +129,7 @@ tasks.jacocoTestCoverageVerification {
 }
 
 tasks.named("check") {
-    dependsOn(tasks.jacocoTestCoverageVerification)
+    dependsOn(tasks.jacocoTestCoverageVerification, tasks.named("bootJar"))
 }
 
 detekt {
