@@ -28,7 +28,7 @@ class LinkService(
         require(trimmed.isNotEmpty()) { "url must not be blank" }
         // Network I/O happens before any database transaction is opened.
         validator.validate(trimmed)
-        safeBrowsingChecker.check(trimmed)
+        safeBrowsingChecker.check(trimmed) // call google safe browsing to check for unsafe urls
         return transactions.execute { persist(trimmed, expiresAt) }
     }
 
