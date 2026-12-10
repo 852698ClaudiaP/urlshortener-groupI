@@ -16,7 +16,7 @@ interface ShortUrlStore {
 
     fun findExpiredBefore(cutoff: Instant): List<ShortUrl>
 
-    fun deleteByHash(hash: String): Unit
+    fun deleteByHash(hash: String)
 }
 
 @SecondaryPort
@@ -108,18 +108,9 @@ fun interface CSVCodeSource {
 
 @SecondaryPort
 interface CSVRowStore {
-    fun insert(batch: CSVRow): CSVRow
+    fun insert(row: CSVRow): CSVRow
 
     fun findById(hash: String): Optional<CSVRow>
 
-    fun update(batch: CSVRow): CSVRow
-
-    fun tryMarkProcessing(rowHash: String): Boolean
-
-    fun markCreated(
-        rowHash: String,
-        shortUrl: String,
-    ): Boolean
-
-    fun markFailed(rowHash: String): Boolean
+    fun update(row: CSVRow): CSVRow
 }

@@ -1,7 +1,6 @@
 package es.unizar.urlshortener.links.adapters.persistence
 
 import es.unizar.urlshortener.links.domain.CSVRow
-import es.unizar.urlshortener.links.domain.ShortUrl
 import jakarta.persistence.Entity
 import jakarta.persistence.Id
 import jakarta.persistence.Table
@@ -12,26 +11,26 @@ import kotlin.String
 class CSVRowEntity(
     @Id
     val hash: String,
-    val uploadId: String,
+    val uploadHash: String,
     val url: String,
-    val shortUrl: ShortUrl?,
+    val shortUrlHash: String,
     val status: String,
 )
 
 fun CSVRow.toEntity() =
     CSVRowEntity(
         hash = hash,
-        uploadId = uploadId,
+        uploadHash = uploadHash,
         url = url,
-        shortUrl = shortUrl,
+        shortUrlHash = shortUrlHash,
         status = status,
     )
 
 fun CSVRowEntity.toDomain() =
     CSVRow(
         hash = hash,
-        uploadId = uploadId,
+        uploadHash = uploadHash,
         url = url,
-        shortUrl = shortUrl,
+        shortUrlHash = shortUrlHash,
         status = status,
     )
