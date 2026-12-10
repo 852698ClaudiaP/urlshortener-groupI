@@ -1,4 +1,4 @@
-# ADR 0009: fail-open and fail-close policy
+# ADR 0010: fail-open and fail-close policy
 
 - **Status:** Accepted
 - **Date:** 2026-12-09

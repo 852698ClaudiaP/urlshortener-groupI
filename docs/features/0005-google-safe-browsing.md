@@ -18,7 +18,7 @@ WebClient; test with Google’s malware test URL.
 
 ---
 
-- **ADR:** [`0009-fail-open-and-fail-close-policy.md`](../adr/0009-fail-open-and-fail-close-policy.md)
+- **ADR:** [`0010-fail-open-and-fail-close-policy.md`](../adr/0010-fail-open-and-fail-close-policy.md)
 
 ### Acceptance criteria
 
