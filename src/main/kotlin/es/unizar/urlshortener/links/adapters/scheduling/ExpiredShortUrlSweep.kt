@@ -10,6 +10,7 @@ import java.time.Instant
 class ExpiredShortUrlSweep(
     private val deleteExpiredShortUrls: DeleteExpiredShortUrls,
 ) {
+    //call everyday at midnight function to delete expired Urls (not async!)
     @Scheduled(cron = "0 0 0 * * *", zone = "Europe/Madrid")
     @SchedulerLock(name = "sweepExpiredUrls")
     fun removeUrls() {

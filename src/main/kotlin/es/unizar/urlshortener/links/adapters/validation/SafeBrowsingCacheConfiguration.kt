@@ -21,9 +21,11 @@ class SafeBrowsingCacheConfiguration
 class CachedSafeBrowsingLookup(
     private val cacheManager: CacheManager,
 ) {
+    //this alone is responsable for caching
     @Cacheable(
         cacheNames = ["safeBrowsing"],
         key = "#url",
+        //this line checks whether the result is safe and only caches if it is safe
         unless = "#result != T(es.unizar.urlshortener.links.adapters.validation.SafeBrowsingResult).SAFE",
     )
     fun lookup(

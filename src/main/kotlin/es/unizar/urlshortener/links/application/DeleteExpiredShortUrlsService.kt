@@ -13,9 +13,11 @@ class DeleteExpiredShortUrlsService(
 ) : DeleteExpiredShortUrls {
     @Transactional
     override fun delete(cutoff: Instant) {
+        //find expired short urls
         val expired = store.findExpiredBefore(cutoff)
         expired.forEach { shortUrl ->
             val expiresAt = shortUrl.expiresAt ?: return@forEach
+            //publish new ShortUrlExpiredEvent that will be consumed by analytics!
             events.publishEvent(ShortUrlExpiredEvent(hash = shortUrl.hash, expiresAt = expiresAt))
             store.deleteByHash(shortUrl.hash)
         }

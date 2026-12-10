@@ -31,7 +31,9 @@ class LinkStatsService(
 
     @Transactional
     override fun onExpired(event: ShortUrlExpiredEvent) {
+        //if there is no row for the shortUrl, create one
         store.insertIfAbsent(event.hash)
+        //also record the expired date in analytics
         store.markExpired(event.hash, event.expiresAt)
     }
 
