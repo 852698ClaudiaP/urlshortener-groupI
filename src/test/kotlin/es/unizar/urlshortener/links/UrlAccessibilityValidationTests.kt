@@ -226,7 +226,7 @@ class UrlAccessibilityValidationTests {
 
     @Test
     fun `POST link with invalid syntax returns 400 ProblemDetail RFC 9457`() {
-        val asyncResult =
+        val pending =
             mockMvc
                 .perform(
                     post("/api/link")
@@ -236,7 +236,7 @@ class UrlAccessibilityValidationTests {
                 .andReturn()
 
         mockMvc
-            .perform(asyncDispatch(asyncResult))
+            .perform(asyncDispatch(pending))
             .andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.status").value(400))
             .andExpect(jsonPath("$.title").value("Invalid URL"))
@@ -244,7 +244,7 @@ class UrlAccessibilityValidationTests {
 
     @Test
     fun `POST link with valid reserved documentation domain returns 201 Created`() {
-        val asyncResult =
+        val pending =
             mockMvc
                 .perform(
                     post("/api/link")
@@ -254,7 +254,7 @@ class UrlAccessibilityValidationTests {
                 .andReturn()
 
         mockMvc
-            .perform(asyncDispatch(asyncResult))
+            .perform(asyncDispatch(pending))
             .andExpect(status().isCreated)
             .andExpect(header().exists("Location"))
             .andExpect(jsonPath("$.hash").isString)

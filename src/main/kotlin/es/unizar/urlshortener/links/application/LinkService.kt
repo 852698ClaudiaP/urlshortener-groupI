@@ -7,6 +7,7 @@ import es.unizar.urlshortener.links.domain.ShortUrl
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionTemplate
 import java.time.Instant
 
 @Service
@@ -16,18 +17,26 @@ class LinkService(
     private val safeBrowsingChecker: SafeBrowsingUrlChecker,
     private val codes: ShortCodeSource,
     private val events: ApplicationEventPublisher,
+    private val transactions: TransactionTemplate,
 ) : CreateShortUrl,
     RedirectShortUrl {
-    @Transactional
     override fun create(
         url: String,
         expiresAt: Instant?,
     ): CreatedShortUrl {
         val trimmed = url.trim()
         require(trimmed.isNotEmpty()) { "url must not be blank" }
+        // Network I/O happens before any database transaction is opened.
         validator.validate(trimmed)
         safeBrowsingChecker.check(trimmed)
-        val stored = store.insert(ShortUrl(hash = codes.next(), target = trimmed, expiresAt = expiresAt))
+        return transactions.execute { persist(trimmed, expiresAt) }
+    }
+
+    private fun persist(
+        target: String,
+        expiresAt: Instant?,
+    ): CreatedShortUrl {
+        val stored = store.insert(ShortUrl(hash = codes.next(), target = target, expiresAt = expiresAt))
         events.publishEvent(ShortUrlCreatedEvent(hash = stored.hash, target = stored.target))
         return CreatedShortUrl(hash = stored.hash, target = stored.target)
     }

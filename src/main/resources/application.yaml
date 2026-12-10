@@ -37,6 +37,14 @@ urlshortener:
   analytics:
     processed-click-retention: 7d
     processed-click-prune-cron: "0 0 3 * * *"
+  links:
+    validation:
+      # The HTTP request is released while the probe runs; the client still waits for 201/400.
+      async-timeout-ms: 15000
+      executor:
+        core-size: 4
+        max-size: 8
+        queue-capacity: 50
 
 management:
   health:

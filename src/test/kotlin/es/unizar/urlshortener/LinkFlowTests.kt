@@ -24,13 +24,37 @@ class LinkFlowTests {
 
     @Test
     fun `create then redirect updates stats`() {
-        val hash = createShortUrl()
+        val hash = createLink("https://example.com/seed")
 
         mockMvc
             .perform(get("/$hash"))
             .andExpect(status().isTemporaryRedirect)
             .andExpect(header().string("Location", "https://example.com/seed"))
 
+        awaitTotalClicks(hash)
+    }
+
+    private fun createLink(target: String): String {
+        val create =
+            mockMvc
+                .perform(
+                    post("/api/link")
+                        .contentType(APPLICATION_FORM_URLENCODED)
+                        .param("url", target),
+                ).andExpect(request().asyncStarted())
+                .andReturn()
+
+        val created =
+            mockMvc
+                .perform(asyncDispatch(create))
+                .andExpect(status().isCreated)
+                .andExpect(jsonPath("$.hash").isString)
+                .andReturn()
+
+        return read(created.response.contentAsString, "$.hash")
+    }
+
+    private fun awaitTotalClicks(hash: String) {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
         var ok = false
         while (System.nanoTime() < deadline) {

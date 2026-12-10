@@ -1,5 +1,7 @@
 package es.unizar.urlshortener.links.adapters.web
 
+import es.unizar.urlshortener.links.application.CreateShortUrl
+import es.unizar.urlshortener.links.application.CreatedShortUrl
 import es.unizar.urlshortener.links.application.InvalidUrlException
 import es.unizar.urlshortener.links.application.LinkNotFoundException
 import es.unizar.urlshortener.links.application.RedirectShortUrl
@@ -7,6 +9,8 @@ import es.unizar.urlshortener.links.application.ShortUrlExpiredException
 import es.unizar.urlshortener.links.application.UnsafeUrlException
 import es.unizar.urlshortener.links.application.UrlNotReachableException
 import jakarta.servlet.http.HttpServletRequest
+import org.springframework.beans.factory.annotation.Qualifier
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.format.annotation.DateTimeFormat
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
@@ -19,12 +23,16 @@ import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
+import org.springframework.web.context.request.async.DeferredResult
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder
-import org.springframework.web.util.UriComponentsBuilder
 import java.net.URI
 import java.security.MessageDigest
 import java.time.Instant
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionException
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executor
+import java.util.concurrent.RejectedExecutionException
 
 data class ShortUrlResponse(
     val url: String,
@@ -34,8 +42,10 @@ data class ShortUrlResponse(
 
 @RestController
 class LinkController(
-    private val asyncLinkCreation: AsyncLinkCreation,
+    private val createShortUrl: CreateShortUrl,
     private val redirectShortUrl: RedirectShortUrl,
+    @Qualifier("urlValidationExecutor") private val validationExecutor: Executor,
+    @Value("\${urlshortener.links.validation.async-timeout-ms:15000}") private val asyncTimeoutMs: Long,
 ) {
     @PostMapping(
         "/api/link",
@@ -47,19 +57,66 @@ class LinkController(
         @RequestParam(required = false)
         @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
         expiresAt: Instant?,
-    ): CompletableFuture<ResponseEntity<ShortUrlResponse>> {
-        val contextUri = ServletUriComponentsBuilder.fromCurrentContextPath().build().toUri()
-        return asyncLinkCreation.create(url, expiresAt).thenApply { created ->
-            val location =
-                UriComponentsBuilder
-                    .fromUri(contextUri)
-                    .path("/{hash}")
-                    .buildAndExpand(created.hash)
-                    .toUri()
-            ResponseEntity.created(location).body(
-                ShortUrlResponse(url = location.toString(), hash = created.hash, expiresAt = expiresAt),
+    ): DeferredResult<ResponseEntity<ShortUrlResponse>> {
+        val deferred = DeferredResult<ResponseEntity<ShortUrlResponse>>(asyncTimeoutMs)
+        deferred.onTimeout {
+            deferred.setErrorResult(
+                problemResponse(
+                    HttpStatus.GATEWAY_TIMEOUT,
+                    "Validation Timeout",
+                    "URL validation did not finish in time",
+                ),
             )
         }
+        submitValidation(deferred, url, expiresAt)
+        return deferred
+    }
+
+    private fun submitValidation(
+        deferred: DeferredResult<ResponseEntity<ShortUrlResponse>>,
+        url: String,
+        expiresAt: Instant?,
+    ) {
+        val locationBase =
+            ServletUriComponentsBuilder
+                .fromCurrentContextPath()
+                .path("/")
+                .build()
+                .toUri()
+        try {
+            CompletableFuture
+                .supplyAsync({ createShortUrl.create(url, expiresAt) }, validationExecutor)
+                .whenComplete { created, error ->
+                    if (error != null) {
+                        deferred.setErrorResult(failureResult(unwrap(error)))
+                    } else if (created != null) {
+                        deferred.setResult(createdResponse(locationBase, created, expiresAt))
+                    }
+                }
+        } catch (ex: RejectedExecutionException) {
+            deferred.setErrorResult(
+                problemResponse(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "Validation Busy",
+                    "URL validation queue is full: ${ex.message}",
+                ),
+            )
+        }
+    }
+
+    private fun createdResponse(
+        locationBase: URI,
+        created: CreatedShortUrl,
+        expiresAt: Instant?,
+    ): ResponseEntity<ShortUrlResponse> {
+        val location = locationBase.resolve(created.hash)
+        return ResponseEntity.created(location).body(
+            ShortUrlResponse(
+                url = location.toString(),
+                hash = created.hash,
+                expiresAt = expiresAt,
+            ),
+        )
     }
 
     @GetMapping("/{hash}")
@@ -110,6 +167,37 @@ class LinkController(
             title = "URL Unsafe"
             type = URI.create("https://httpstatuses.com/400")
         }
+
+    private fun failureResult(error: Throwable): Any =
+        when (val cause = unwrap(error)) {
+            is InvalidUrlException -> ResponseEntity.status(HttpStatus.BAD_REQUEST).body(invalidUrl(cause))
+            is UrlNotReachableException -> ResponseEntity.status(HttpStatus.BAD_REQUEST).body(urlNotReachable(cause))
+            is UnsafeUrlException -> ResponseEntity.status(HttpStatus.BAD_REQUEST).body(urlUnsafe(cause))
+            is RejectedExecutionException ->
+                problemResponse(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "Validation Busy",
+                    "URL validation queue is full; retry later",
+                )
+            else -> cause
+        }
+
+    private fun unwrap(error: Throwable): Throwable =
+        (error as? CompletionException)?.cause
+            ?: (error as? ExecutionException)?.cause
+            ?: error
+
+    private fun problemResponse(
+        status: HttpStatus,
+        title: String,
+        detail: String,
+    ): ResponseEntity<ProblemDetail> =
+        ResponseEntity.status(status).body(
+            ProblemDetail.forStatusAndDetail(status, detail).apply {
+                this.title = title
+                type = URI.create("https://httpstatuses.com/${status.value()}")
+            },
+        )
 
     private fun extractVisitorToken(request: HttpServletRequest): String {
         val forwardedFor =
