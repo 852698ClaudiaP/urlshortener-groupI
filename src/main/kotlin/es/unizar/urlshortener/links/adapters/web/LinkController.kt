@@ -26,13 +26,14 @@ import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.context.request.async.DeferredResult
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder
 import java.net.URI
-import java.security.MessageDigest
 import java.time.Instant
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionException
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executor
 import java.util.concurrent.RejectedExecutionException
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
 
 data class ShortUrlResponse(
     val url: String,
@@ -46,7 +47,14 @@ class LinkController(
     private val redirectShortUrl: RedirectShortUrl,
     @Qualifier("urlValidationExecutor") private val validationExecutor: Executor,
     @Value("\${urlshortener.links.validation.async-timeout-ms:15000}") private val asyncTimeoutMs: Long,
+    @Value("\${urlshortener.links.visitor-token-secret}") private val visitorTokenSecret: String,
 ) {
+    init {
+        require(visitorTokenSecret.isNotBlank()) {
+            "urlshortener.links.visitor-token-secret must not be blank"
+        }
+    }
+
     @PostMapping(
         "/api/link",
         consumes = [MediaType.APPLICATION_FORM_URLENCODED_VALUE, MediaType.MULTIPART_FORM_DATA_VALUE],
@@ -208,7 +216,15 @@ class LinkController(
                 ?.trim()
                 ?.takeIf { it.isNotEmpty() }
         val rawIp = forwardedFor ?: request.remoteAddr?.takeIf { it.isNotBlank() } ?: "unknown"
-        val digest = MessageDigest.getInstance("SHA-256").digest(rawIp.toByteArray(Charsets.UTF_8))
+
+        val mac = Mac.getInstance("HmacSHA256")
+        mac.init(
+            SecretKeySpec(
+                visitorTokenSecret.toByteArray(Charsets.UTF_8),
+                "HmacSHA256",
+            ),
+        )
+        val digest = mac.doFinal(rawIp.toByteArray(Charsets.UTF_8))
         return digest.joinToString("") { "%02x".format(it) }
     }
 }

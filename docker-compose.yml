@@ -30,6 +30,9 @@ services:
       DB_NAME: urlshortener
       DB_USER: urlshortener
       DB_PASSWORD: urlshortener
+      # Keep the same HMAC key in every replica so visitor tokens are consistent.
+      # Override it in production with a long random value.
+      VISITOR_TOKEN_SECRET: ${VISITOR_TOKEN_SECRET:-dev-only-change-me}
       # RabbitMQ connection settings used when the "broker" profile is active.
       RABBIT_HOST: rabbit
       RABBIT_PORT: 5672

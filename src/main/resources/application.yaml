@@ -38,6 +38,9 @@ urlshortener:
     processed-click-retention: 7d
     processed-click-prune-cron: "0 0 3 * * *"
   links:
+    # HMAC key used to turn a visitor IP into a non-reversible token.
+    # Override it with VISITOR_TOKEN_SECRET outside local development.
+    visitor-token-secret: ${VISITOR_TOKEN_SECRET:dev-only-change-me}
     validation:
       # The HTTP request is released while the probe runs; the client still waits for 201/400.
       async-timeout-ms: 15000

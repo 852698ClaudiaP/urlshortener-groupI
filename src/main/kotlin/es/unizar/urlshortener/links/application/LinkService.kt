@@ -27,7 +27,7 @@ class LinkService(
         val trimmed = url.trim()
         require(trimmed.isNotEmpty()) { "url must not be blank" }
         // Network I/O happens before any database transaction is opened.
-        validator.validate(trimmed)
+        validator.validate(trimmed) // 0009
         safeBrowsingChecker.check(trimmed) // call google safe browsing to check for unsafe urls
         return transactions.execute { persist(trimmed, expiresAt) }
     }
