@@ -28,7 +28,7 @@ class GoogleSafeBrowsingUrlChecker(
             .connectTimeout(Duration.ofSeconds(2))
             .build()
 
-    override fun check(url: String) {
+    override fun check(url: String) {   // main google safe browsing function, expects SAFE, UNSAFE or UNAVAILABLE
         when (lookup(url)) {
             SafeBrowsingResult.SAFE -> Unit
             SafeBrowsingResult.UNSAFE -> throw UnsafeUrlException(url)
@@ -37,15 +37,20 @@ class GoogleSafeBrowsingUrlChecker(
     }
 
     private fun lookup(url: String): SafeBrowsingResult =
+        //api-key has to be configured to use the google service, see README
+        //if it has not been configured google safe browsing will basically not be used, and the redirect just passed on
         if (apiKey.isBlank()) {
             SafeBrowsingResult.UNAVAILABLE
         } else {
+            //go to class that handles caching: SAFE urls will be cached to avoid calling the POST to google every time
+            //lambda will be executed in CachedSafeBrowsingLookup only if no cache hit
             cachedLookup.lookup(url) { lookupUrl -> urlReturnedUnsafe(lookupUrl) }
         }
 
     private fun urlReturnedUnsafe(url: String): SafeBrowsingResult =
         try {
             executePostRequest(url)
+        //just check if google is UNAVAILABLE
         } catch (e: InterruptedException) {
             Thread.currentThread().interrupt()
             logger.warn("Google Safe Browsing request was interrupted; allowing URL creation", e)
@@ -59,6 +64,7 @@ class GoogleSafeBrowsingUrlChecker(
         }
 
     private fun executePostRequest(url: String): SafeBrowsingResult {
+        //request to google service
         val response = httpClient.send(constructPostRequest(url), HttpResponse.BodyHandlers.ofString())
 
         if (response.statusCode() != 200) { // Google Safe Browsing request failed but still allowing URL creation
