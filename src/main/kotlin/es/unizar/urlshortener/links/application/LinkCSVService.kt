@@ -2,8 +2,8 @@ package es.unizar.urlshortener.links.application
 
 import es.unizar.urlshortener.links.CSVUploadedEvent
 import org.apache.commons.csv.CSVFormat
+import org.apache.commons.csv.CSVParser
 import org.apache.commons.csv.CSVPrinter
-import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
 import java.io.ByteArrayOutputStream
@@ -12,23 +12,23 @@ import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.nio.charset.StandardCharsets.UTF_8
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import kotlin.String
+import kotlin.collections.map
+import kotlin.collections.plus
+import kotlin.collections.zip
+import kotlin.sequences.chunked
+import kotlin.sequences.forEach
 
 @Service
 class LinkCSVService(
-    private val createShortUrl: CreateShortUrl,
     private val events: ApplicationEventPublisher,
+    private val rowProcessor: AsyncCSVRowProcessor,
 ) {
-    private val logger = LoggerFactory.getLogger(LinkCSVService::class.java)
-
     private data class ProcessingStats(
         var totalRows: Int = 0,
         var successfulRows: Int = 0,
         var failedRows: Int = 0,
-    )
-
-    private data class RowResult(
-        val shortUrl: String,
-        val status: String,
     )
 
     fun processCsv(input: InputStream): ByteArray {
@@ -36,7 +36,7 @@ class LinkCSVService(
         val stats = ProcessingStats()
 
         processInput(input, output, stats)
-        publishEvent(stats)
+        publishCSVUploadedEvent(stats)
 
         return output.toByteArray()
     }
@@ -47,101 +47,87 @@ class LinkCSVService(
         stats: ProcessingStats,
     ) {
         InputStreamReader(input, UTF_8).use { reader ->
-            val parser =
-                CSVFormat.RFC4180
-                    .builder()
-                    .setHeader()
-                    .setSkipHeaderRecord(true)
-                    .get()
-                    .parse(reader)
+            val parser = createParser(reader)
 
             parser.use {
                 val headers = parser.headerNames
-
                 require("url" in headers) {
                     "CSV must contain a 'url' column"
                 }
+                val inputHeaders =
+                    headers.filterNot {
+                        it == "shortUrl" || it == "status"
+                    }
+                val outputHeaders = inputHeaders + listOf("shortUrl", "status")
 
-                writeOutput(parser, output, headers, stats)
-            }
-        }
-    }
-
-    private fun writeOutput(
-        parser: org.apache.commons.csv.CSVParser,
-        output: ByteArrayOutputStream,
-        headers: List<String>,
-        stats: ProcessingStats,
-    ) {
-        val outputHeaders = headers + listOf("shortUrl", "status")
-
-        OutputStreamWriter(output, UTF_8).use { writer ->
-            val printer =
-                CSVPrinter(
-                    writer,
-                    CSVFormat.RFC4180
-                        .builder()
-                        .setHeader(*outputHeaders.toTypedArray())
-                        .get(),
-                )
-            printer.use {
-                parser.forEach { record ->
-                    processRecord(record, headers, printer, stats)
+                OutputStreamWriter(output, UTF_8).use { writer ->
+                    val printer = createPrinter(outputHeaders, writer)
+                    printer.use {
+                        processRecords(parser, inputHeaders, printer, stats)
+                    }
                 }
             }
         }
     }
 
-    private fun processRecord(
-        record: org.apache.commons.csv.CSVRecord,
-        headers: List<String>,
+    private fun processRecords(
+        parser: CSVParser,
+        inputHeaders: List<String>,
         printer: CSVPrinter,
         stats: ProcessingStats,
     ) {
-        stats.totalRows++
+        parser
+            .asSequence()
+            .filter { record -> !record.values().all { it.isBlank() } }
+            .chunked(100)
+            .forEach { records ->
+                // limit of 100 at the same time
+                val futures =
+                    records.map { record ->
+                        rowProcessor.process(record.get("url").trim())
+                    }
 
-        val originalValues = headers.map { record.get(it) }
-        val url = record.get("url").trim()
-        val result = createUrl(url, stats)
+                CompletableFuture.allOf(*futures.toTypedArray()).join()
 
-        printer.printRecord(
-            originalValues + listOf(result.shortUrl, result.status),
-        )
+                records.zip(futures).forEach { (record, future) ->
+                    val result = future.join()
+                    val originalValues = inputHeaders.map { record.get(it) }
+
+                    printer.printRecord(
+                        originalValues + listOf(result.shortUrl, result.status),
+                    )
+
+                    stats.totalRows++
+                    if (result.status == "SUCCESS") {
+                        stats.successfulRows++
+                    } else {
+                        stats.failedRows++
+                    }
+                }
+            }
     }
 
-    private fun createUrl(
-        url: String,
-        stats: ProcessingStats,
-    ): RowResult =
-        try {
-            val created = createShortUrl.create(url)
-            stats.successfulRows++
+    private fun createParser(reader: InputStreamReader): CSVParser =
+        CSVFormat.RFC4180
+            .builder()
+            .setHeader()
+            .setSkipHeaderRecord(true)
+            .get()
+            .parse(reader)
 
-            RowResult(
-                shortUrl = created.hash,
-                status = "CREATED",
-            )
-        } catch (e: InvalidUrlException) {
-            handleFailure(stats, e)
-        } catch (e: UrlNotReachableException) {
-            handleFailure(stats, e)
-        }
-
-    private fun handleFailure(
-        stats: ProcessingStats,
-        exception: Exception,
-    ): RowResult {
-        stats.failedRows++
-
-        logger.warn("Failed to create short URL", exception)
-
-        return RowResult(
-            shortUrl = "",
-            status = "ERROR",
+    private fun createPrinter(
+        outputHeaders: List<String>,
+        writer: OutputStreamWriter,
+    ): CSVPrinter =
+        CSVPrinter(
+            writer,
+            CSVFormat.RFC4180
+                .builder()
+                .setHeader(*outputHeaders.toTypedArray())
+                .get(),
         )
-    }
 
-    private fun publishEvent(stats: ProcessingStats) {
+    private fun publishCSVUploadedEvent(stats: ProcessingStats) {
         events.publishEvent(
             CSVUploadedEvent(
                 uploadId = UUID.randomUUID(),
