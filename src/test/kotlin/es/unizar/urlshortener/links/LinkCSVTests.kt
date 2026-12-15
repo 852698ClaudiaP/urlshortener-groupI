@@ -183,4 +183,32 @@ class LinkCSVTests {
             executor.shutdownNow()
         }
     }
+
+    @Test
+    fun `should generate error status for invalid URL and not break`() {
+        val invalidUrl = "not-a-valid-url"
+
+        val csvInput =
+            """
+        name,url
+        Invalid,$invalidUrl
+        """.trimIndent()
+
+        processorWhen(invalidUrl, "", "ERROR")
+
+        val result =
+            service.processCsv(csvInput.byteInputStream())
+                .toString(Charsets.UTF_8)
+
+        val expectedCsv =
+            """
+        name,url,shortUrl,status
+        Invalid,$invalidUrl,,ERROR
+        """.trimIndent()
+
+        assertEquals(
+            expectedCsv.replace("\r\n", "\n"),
+            result.trim().replace("\r\n", "\n"),
+        )
+    }
 }
