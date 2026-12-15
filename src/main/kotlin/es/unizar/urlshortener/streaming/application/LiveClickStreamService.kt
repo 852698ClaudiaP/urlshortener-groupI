@@ -3,7 +3,6 @@ package es.unizar.urlshortener.streaming.application
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CopyOnWriteArrayList
 
 // Core streaming service: keeps track of active listeners and sends each click
@@ -20,9 +19,12 @@ class LiveClickStreamService :
     // Listeners grouped by short URL hash (one list per watched hash).
     private val hashListeners = ConcurrentHashMap<String, CopyOnWriteArrayList<ClickListener>>()
 
-    // Fast lookup set + FIFO queue to remember recent event IDs and avoid duplicates.
-    private val seenEventIds = ConcurrentHashMap.newKeySet<String>()
-    private val seenEventOrder = ConcurrentLinkedQueue<String>()
+    // Bounded FIFO map guarded by dedupLock for O(1) atomic lookup, insert, and eviction.
+    private val dedupLock = Any()
+    private val recentEventIds =
+        object : LinkedHashMap<String, Boolean>(INITIAL_DEDUP_CAPACITY, DEDUP_LOAD_FACTOR, false) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?): Boolean = size > MAX_RECENT_EVENTS
+        }
 
     // Adds a listener and returns a handle that removes it when closed.
     override fun register(
@@ -56,18 +58,16 @@ class LiveClickStreamService :
         hashListeners[message.hash]?.let { deliverTo(it, message) }
     }
 
-    // Records an eventId and drops the oldest ones past 4096 so memory stays bounded.
-    private fun recordEventId(eventId: String): Boolean {
-        if (!seenEventIds.add(eventId)) {
-            return false
+    // Atomically records an eventId in O(1) and evicts the oldest entry past 4096 so memory stays bounded.
+    private fun recordEventId(eventId: String): Boolean =
+        synchronized(dedupLock) {
+            if (recentEventIds.containsKey(eventId)) {
+                false
+            } else {
+                recentEventIds[eventId] = true
+                true
+            }
         }
-        seenEventOrder.add(eventId)
-        while (seenEventOrder.size > MAX_RECENT_EVENTS) {
-            val oldest = seenEventOrder.poll() ?: break
-            seenEventIds.remove(oldest)
-        }
-        return true
-    }
 
     // Calls each listener safely: if one fails (e.g. closed client), the others still get it.
     private fun deliverTo(
@@ -83,5 +83,7 @@ class LiveClickStreamService :
     private companion object {
         // Max number of recent event IDs kept in memory for duplicate detection.
         const val MAX_RECENT_EVENTS = 4096
+        const val INITIAL_DEDUP_CAPACITY = 64
+        const val DEDUP_LOAD_FACTOR = 0.75f
     }
 }

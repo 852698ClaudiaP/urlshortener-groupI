@@ -25,6 +25,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 // Tests live click streaming in-process (without RabbitMQ).
@@ -133,6 +134,68 @@ class LiveClickStreamTests {
             broadcastLiveClick.broadcast(message)
 
             assertEquals(listOf(eventId), received)
+        } finally {
+            registration.close()
+        }
+    }
+
+    // Checks that concurrent deliveries of the same eventId are atomically deduplicated to one.
+    @Test
+    fun `concurrent duplicate eventId deliveries are atomically deduplicated`() {
+        val targetHash = "concurrent-dedup-${UUID.randomUUID()}"
+        val eventId = UUID.randomUUID().toString()
+        val workerCount = 16
+        val received = CopyOnWriteArrayList<String>()
+        val startGate = CountDownLatch(1)
+        val doneGate = CountDownLatch(workerCount)
+        val pool = Executors.newFixedThreadPool(workerCount)
+        val registration = registerListener.register(targetHash) { msg -> received.add(msg.eventId) }
+
+        try {
+            val message = LiveClickMessage(hash = targetHash, timestamp = System.currentTimeMillis(), eventId = eventId)
+            repeat(workerCount) {
+                pool.submit {
+                    try {
+                        startGate.await(5, TimeUnit.SECONDS)
+                        broadcastLiveClick.broadcast(message)
+                    } finally {
+                        doneGate.countDown()
+                    }
+                }
+            }
+            startGate.countDown()
+            assertTrue(doneGate.await(5, TimeUnit.SECONDS), "Concurrent broadcast workers did not finish in time")
+            assertEquals(listOf(eventId), received)
+        } finally {
+            registration.close()
+            pool.shutdownNow()
+        }
+    }
+
+    // Checks that the bounded FIFO deduplication window evicts the oldest ID past 4096 entries.
+    @Test
+    fun `deduplication window evicts oldest eventId once capacity is exceeded`() {
+        val targetHash = "evict-dedup-${UUID.randomUUID()}"
+        val received = CopyOnWriteArrayList<String>()
+        val registration = registerListener.register(targetHash) { msg -> received.add(msg.eventId) }
+        val maxWindow = 4096
+
+        try {
+            val oldest = newMessage(targetHash)
+            broadcastLiveClick.broadcast(oldest)
+            lateinit var newest: LiveClickMessage
+            repeat(maxWindow) {
+                newest = newMessage(targetHash)
+                broadcastLiveClick.broadcast(newest)
+            }
+            // newest is still inside the 4096 window -> must be deduplicated
+            broadcastLiveClick.broadcast(newest)
+            // oldest was evicted after 4096 newer IDs -> accepted again
+            broadcastLiveClick.broadcast(oldest)
+
+            assertEquals(maxWindow + 2, received.size)
+            assertEquals(oldest.eventId, received.first())
+            assertEquals(oldest.eventId, received.last())
         } finally {
             registration.close()
         }
