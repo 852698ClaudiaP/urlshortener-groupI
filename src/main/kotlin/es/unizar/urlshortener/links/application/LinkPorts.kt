@@ -89,3 +89,9 @@ fun interface RedirectShortUrl {
 fun interface DeleteExpiredShortUrls {
     fun delete(cutoff: Instant)
 }
+
+data class RowResult(
+    val url: String,
+    val shortUrl: String,
+    val status: String,
+)
