@@ -190,21 +190,22 @@ class LinkCSVTests {
 
         val csvInput =
             """
-        name,url
-        Invalid,$invalidUrl
-        """.trimIndent()
+            name,url
+            Invalid,$invalidUrl
+            """.trimIndent()
 
         processorWhen(invalidUrl, "", "ERROR")
 
         val result =
-            service.processCsv(csvInput.byteInputStream())
+            service
+                .processCsv(csvInput.byteInputStream())
                 .toString(Charsets.UTF_8)
 
         val expectedCsv =
             """
-        name,url,shortUrl,status
-        Invalid,$invalidUrl,,ERROR
-        """.trimIndent()
+            name,url,shortUrl,status
+            Invalid,$invalidUrl,,ERROR
+            """.trimIndent()
 
         assertEquals(
             expectedCsv.replace("\r\n", "\n"),
